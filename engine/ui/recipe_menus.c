@@ -1465,11 +1465,84 @@ extern u32 MYSTATUS_GetSex(const void *mystatus) __attribute__((weak));
 
 static void save_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
 
-/* Two displays (ui.h): the save's question on the second display, the world above. */
+/*
+ * Two displays (ui.h): the save screen stays in the window, whole; the
+ * second display is its touch half, in the theme's save window: the
+ * game's YES and NO, large (a tap on the game's own answer), the write's
+ * progress while it saves, OK for a message that waits.
+ */
+static void save_lower(EidosUiCtx *c, const EidosUiFrame *in)
+{
+    SaveInfo s;
+    int W, H, bx, by, bw, bh, i;
+    int fx = 0, fy = 0, fw, fh;
+
+    if (!save_read(&s) || !eidos_ui_lower_begin()) {
+        return;
+    }
+    W = c->canvas->w;
+    H = c->canvas->h;
+    fw = W;
+    fh = H;
+    if (!ui_app_window(c, "save", &fx, &fy, &fw, &fh)) {
+        ui_panel(c, 0, 0, W, H, UI_CUT_TL | UI_CUT_BR, 8, UI_BODY, UI_SKY, 255);
+    }
+    ui_header(c, fx + 4, fy + 4, fw - 8, ui_tr("SAVE"), "", "", UI_SKY);
+    bx = fx + 16;
+    bw = fw - 32;
+    if (s.state == RS_YES_NO) {
+        const char *ch[2];
+        void *res = rdp(s.rew, 0x18);
+        void *menu = res != NULL ? rdp(res, 0x40) : NULL;
+        u8 cur = (menu != NULL && APP_TASKMENU_GetCursorPos != NULL) ? APP_TASKMENU_GetCursorPos(menu) : 0;
+
+        ch[0] = game_text(2, 168, 8, NULL);
+        ch[1] = game_text(2, 168, 9, NULL);
+        if (ch[0][0] == '\0') ch[0] = ui_tr("YES");
+        if (ch[1][0] == '\0') ch[1] = ui_tr("NO");
+        bh = (fh - 34 - 16 - 12) / 2;
+        for (i = 0; i < 2; i++) {
+            EidosUiRect r;
+            int st;
+
+            by = fy + 34 + i * (bh + 12);
+            r.x = bx; r.y = by; r.w = bw; r.h = bh;
+            st = eidos_ui_hit(r);
+            pill(c, bx, by, bw, bh, ch[i], (int)cur == i ? 1 : ((st & EIDOS_UI_HOVER) ? 2 : 0), UI_SKY, UI_CYAN2,
+                 UI_FONT_LARGE);
+            if (st & EIDOS_UI_CLICK) {
+                eidos_ui_dual_note("save: %s", i == 0 ? "yes" : "no");
+                tap(224, i == 0 ? 60 : 84);
+            }
+        }
+    } else if (s.state >= RS_SAVING_PRINT && s.state <= RS_SAVED + 1) {
+        /* the write in progress: the window's own bar, larger */
+        by = fy + fh / 2 - 12;
+        ui_text(c, bx, by - 24, ui_tr("Saving..."), UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+        ui_spinner(c, bx, by + 4, (int)(in->frame / 4u), UI_SKY);
+        ui_progress(c, bx + 22, by + 6, bw - 22, s_save_disp, 1000, UI_SKY);
+    } else if (s.state >= RS_SAVING_PRINT) {
+        /* a message waiting: OK, as A */
+        EidosUiRect r;
+        int st;
+
+        bh = 56;
+        by = fy + fh - 16 - bh;
+        r.x = bx; r.y = by; r.w = bw; r.h = bh;
+        st = eidos_ui_hit(r);
+        pill(c, bx, by, bw, bh, ui_tr("OK"), (st & EIDOS_UI_HOVER) ? 2 : 1, UI_SKY, UI_CYAN2, UI_FONT_LARGE);
+        if (st & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+    }
+    eidos_ui_lower_end();
+}
+
 static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    if (!eidos_ui_run_below(c, view, in, save_run_body)) {
-        save_run_body(c, view, in);
+    save_run_body(c, view, in);
+    if (eidos_ui_lower_available()) {
+        save_lower(c, in);
     }
 }
 
