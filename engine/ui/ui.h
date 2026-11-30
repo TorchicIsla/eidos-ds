@@ -198,6 +198,12 @@ typedef struct EidosUiFrame {
      * Backspace, "\n" Return), only while a recipe asked for it with
      * eidos_ui_want_text; NULL otherwise. */
     const char *text;
+    /* A second display under the one-screen view (plat_dual.h): its size
+     * in pixels (0 when there is none) and the finger on it, in its own
+     * pixels.  A recipe draws there between eidos_ui_lower_begin and
+     * eidos_ui_lower_end. */
+    int lower_w, lower_h;
+    EidosUiMouse lower_mouse;
 } EidosUiFrame;
 
 /* Non-zero when the one-screen layout is on (the layout setting is ONE).
@@ -286,6 +292,39 @@ int eidos_ui_title_intro_lower(void);
  * screen as on a DS (the name entry's keyboard) then give the interface
  * up: the game's own screens show, the keyboard below to tap. */
 extern int eidos_ui_dual_display;
+
+/*
+ * The second display's own canvas (plat_dual.h), for the scenes laid out
+ * across both displays: what is touched goes below, what is read stays in
+ * the window.  Between eidos_ui_lower_begin and eidos_ui_lower_end the
+ * kit draws on that canvas and the pointer is the finger on that display,
+ * so a recipe's drawing and hit tests work there unchanged.  begin is 0
+ * (and changes nothing) when there is no second display or the player
+ * turned it off (EIDOS_DUAL_UI=0); a frame may begin and end it more than
+ * once.  The canvas is shown when a frame drew on it, the DS's lower
+ * screen (or the card) otherwise; while it is shown the finger is the
+ * interface's, not the DS stylus.
+ */
+#define UI_LOWER_BAR 34     /* the button bar along the lower canvas's foot */
+int  eidos_ui_lower_available(void);
+int  eidos_ui_lower_begin(void);
+void eidos_ui_lower_end(void);
+int  eidos_ui_on_lower(void);
+/* The lower canvas the last frame drew, or NULL (after eidos_ui_frame). */
+const EidosUiCanvas *eidos_ui_lower_canvas(void);
+/* A device drawn across both displays (the Pokedex): set by a recipe for
+ * this frame; the theme's device geometry then reads ui_split_device: 0
+ * one screen, 1 the window's half, 2 the second display's half. */
+void eidos_ui_split_device(int on);
+int  ui_split_device(void);
+/* The pointer held down now (the canvas in use). */
+int  eidos_ui_mouse_held(void);
+/* The debug overlay (EIDOS_DUAL_DEBUG=1, or three taps in the second
+ * display's top left corner): lines the platform hands over each frame,
+ * drawn over the window's canvas; NULL: off. */
+void eidos_ui_set_debug_text(const char *text);
+/* A dual-display event: to stderr, and the last few shown in the overlay. */
+void eidos_ui_dual_note(const char *fmt, ...);
 
 /*
  * The game data's generation.  The interface keeps what it read from the

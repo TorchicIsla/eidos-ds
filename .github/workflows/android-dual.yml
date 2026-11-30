@@ -1,5 +1,6 @@
 # android-dual.yml -- the Android APK alone, for testing the dual-display
-# branch: the game module (tools/build64.py --module-only) and the APK
+# branches (dual-display, and dual-ui for the interface on the second
+# display): the game module (tools/build64.py --module-only) and the APK
 # (android/build.py) in one job, without the release workflow's Linux
 # tests and packages.  Runs on every push to dual-display, or by hand.
 #
@@ -11,7 +12,7 @@ name: android (dual display)
 
 on:
   push:
-    branches: [dual-display]
+    branches: [dual-display, dual-ui]
   workflow_dispatch:
 
 permissions:

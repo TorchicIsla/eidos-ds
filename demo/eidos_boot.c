@@ -1298,6 +1298,7 @@ static void boot_ui_frame(BootRun *run)
             in.safe_b = in.win_h - sy - sh;
         }
         (void)eidos_platform_mouse(run->plat, &in.mouse);
+        (void)eidos_platform_lower_mouse(run->plat, &in.lower_mouse, &in.lower_w, &in.lower_h);
     }
     in.buttons = eidos_platform_buttons(run->plat);
     in.frame = bw_input_frame_number();

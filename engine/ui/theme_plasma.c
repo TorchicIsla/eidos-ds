@@ -1008,6 +1008,10 @@ static void plasma_dex(EidosUiCtx *c, int open)
     RxDex g;
 
     rx_dex_geom(c, open, &g);
+    if (ui_split_device() == 2) {
+        /* the second display: the lower half alone (its block below) */
+        g.slide = 256;
+    }
     if (g.slide > 0) {
         int x = g.s2.x - 14, w = g.l_end - x, y = g.top + 3, h = g.hh - 6, tx = g.s2.x + g.sw * 62 / 100;
 
@@ -1015,6 +1019,9 @@ static void plasma_dex(EidosUiCtx *c, int open)
         ui_fill(c, tx + 1, y + h - 1, 24, 3, R(0x30B868u), 255);
         dex_cutbox(c, x, y, w, h, 12, rx_mix(top, 0x000000u, 14, 100), rx_mix(bot, 0x000000u, 14, 100), ink);
         dex_glass(c, &g.s2, g.lit, hue);
+    }
+    if (ui_split_device() == 2) {
+        return;
     }
     dex_cutbox(c, g.x0, g.top, g.u_end - g.x0, g.hh, 14, top, bot, ink);
     ui_fill(c, g.x0 + 16, g.top + 3, g.u_end - g.x0 - 22, 2, R(0xFFFFFFu), 255);

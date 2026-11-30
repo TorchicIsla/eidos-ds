@@ -301,6 +301,34 @@ void rx_dex_geom(const EidosUiCtx *c, int open, RxDex *g)
     g->l_end = g->s2.x + g->sw + 12;
     g->slide = slide;
     g->lit = open <= 200 ? 0 : open >= 256 ? 256 : (open - 200) * 256 / 56;
+    if (ui_split_device() == 1) {
+        /* two displays (ui.h): the window shows the upper half alone, across
+         * its whole width; its screen takes the room the lower half had */
+        g->slide = 0;
+        g->x0 = 4;
+        g->ccx = g->x0 + g->lid_w * 47 / 100;
+        g->u_end = W - 4;
+        g->s1.x = g->x0 + g->lid_w + 2;
+        g->s1.w = g->u_end - 12 - g->s1.x;
+        g->l_end = g->u_end;
+    } else if (ui_split_device() == 2) {
+        /* ... and the second display the lower half, as large as it goes,
+         * over the button bar (UI_LOWER_BAR) */
+        H = c->canvas->h - UI_LOWER_BAR;
+        g->top = 2;
+        g->bot = H - 2;
+        g->hh = g->bot - g->top;
+        g->x0 = 2;
+        g->sw = W - 30;
+        g->s2.x = 16;
+        g->s2.y = g->top + 12 + 3;
+        g->s2.w = g->sw;
+        g->s2.h = g->hh - 24 - 6;
+        g->s1 = g->s2;
+        g->l_end = g->s2.x + g->sw + 12;
+        g->u_end = g->l_end;
+        g->slide = 256;
+    }
 }
 
 /* Half the width (1/256 px) of the ellipse (erx, ery) on the row dy from its

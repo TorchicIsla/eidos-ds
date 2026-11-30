@@ -21,6 +21,7 @@
  * so the player's keyboard and pad are never disturbed.
  */
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,6 +86,7 @@ static int g_enabled;
 static EidosUiCanvas g_canvas;
 static EidosUiCtx g_ctx;
 static const char *g_scene = "fallback";
+static int g_on_lower;          /* drawing on the second display's canvas (eidos_ui_lower_begin) */
 static const EidosUiRecipe *g_last;
 
 /* This frame's mouse, in canvas pixels. */
@@ -386,7 +388,7 @@ void eidos_ui_note_scrollbar(int x, int y, int w, int h, int first, int shown, i
 {
     ScrollBarSeen *b;
 
-    if (g_sb_n[0] >= SB_MAX || total <= shown || h <= 0) {
+    if (g_sb_n[0] >= SB_MAX || total <= shown || h <= 0 || g_on_lower) {
         return;
     }
     b = &g_sb_seen[0][g_sb_n[0]++];
@@ -4244,6 +4246,308 @@ static void set_safe(const EidosUiFrame *in)
     g_ctx.bar_top = -1;
 }
 
+/* ------------------------------------------------------------------ */
+/* The second display's canvas (ui.h, plat_dual.h)                     */
+/* ------------------------------------------------------------------ */
+
+/* What hit tests and drawing read: the canvas in use and its pointer.
+ * eidos_ui_lower_begin swaps the second display's in, _end swaps back. */
+typedef struct UiPointer {
+    EidosUiCtx ctx;
+    int k;
+    int mx, my, wx, wy, down, pressed, released, wheel, right, touch;
+    int down_x, down_y, down_wx, down_wy;
+    int dragged, drag_steps, drag_y, drag_acc, hover_off, mouse_live, sb_press;
+} UiPointer;
+
+static EidosUiCanvas g_lcanvas;
+static UiPointer g_lptr, g_uptr;        /* the lower one; the window's while the lower is in use */
+static int g_lower_now;                 /* this frame drew on the lower canvas */
+static int g_lower_shown;               /* ... the last finished frame did  */
+static int g_lower_w, g_lower_h;        /* the second display, this frame   */
+static int g_split_device;
+static const char *g_debug_text;
+
+static void ptr_save(UiPointer *p)
+{
+    p->ctx = g_ctx;
+    p->k = g_k;
+    p->mx = g_mx; p->my = g_my; p->wx = g_wx; p->wy = g_wy;
+    p->down = g_down; p->pressed = g_pressed; p->released = g_released;
+    p->wheel = g_wheel; p->right = g_right; p->touch = g_touch;
+    p->down_x = g_down_x; p->down_y = g_down_y; p->down_wx = g_down_wx; p->down_wy = g_down_wy;
+    p->dragged = g_dragged; p->drag_steps = g_drag_steps; p->drag_y = g_drag_y; p->drag_acc = g_drag_acc;
+    p->hover_off = g_hover_off; p->mouse_live = g_mouse_live; p->sb_press = g_sb_press;
+}
+
+static void ptr_load(const UiPointer *p)
+{
+    g_ctx = p->ctx;
+    g_k = p->k;
+    g_mx = p->mx; g_my = p->my; g_wx = p->wx; g_wy = p->wy;
+    g_down = p->down; g_pressed = p->pressed; g_released = p->released;
+    g_wheel = p->wheel; g_right = p->right; g_touch = p->touch;
+    g_down_x = p->down_x; g_down_y = p->down_y; g_down_wx = p->down_wx; g_down_wy = p->down_wy;
+    g_dragged = p->dragged; g_drag_steps = p->drag_steps; g_drag_y = p->drag_y; g_drag_acc = p->drag_acc;
+    g_hover_off = p->hover_off; g_mouse_live = p->mouse_live; g_sb_press = p->sb_press;
+}
+
+static int lower_off(void)
+{
+    static int off = -1;
+
+    if (off < 0) {
+        const char *e = ui_getenv("EIDOS_DUAL_UI");
+
+        off = e != NULL && e[0] == '0';
+    }
+    return off;
+}
+
+int eidos_ui_lower_available(void)
+{
+    return eidos_ui_dual_display && g_lower_w > 0 && g_lower_h > 0 && !lower_off();
+}
+
+/* The finger on the second display, once a frame: the window's pointer
+ * rules (a press, a drag that scrolls, no hover once it lifts) on its own. */
+static void lower_frame_start(const EidosUiFrame *in)
+{
+    UiPointer *p = &g_lptr;
+    const EidosUiMouse *m = &in->lower_mouse;
+    int k;
+
+    g_lower_now = 0;
+    g_split_device = 0;
+    g_lower_w = in->lower_w;
+    g_lower_h = in->lower_h;
+    if (g_lower_w <= 0 || g_lower_h <= 0) {
+        memset(p, 0, sizeof(*p));
+        p->mx = p->my = p->wx = p->wy = -1;
+        p->down_x = p->down_y = p->down_wx = p->down_wy = -1;
+        return;
+    }
+    k = eidos_ui_scale(g_lower_w, g_lower_h);
+    if (p->released) {
+        p->down_x = p->down_y = p->down_wx = p->down_wy = -1;     /* the last frame's lift is done */
+    }
+    p->k = k;
+    if (m->x < 0 || m->y < 0) {
+        p->mx = p->my = p->wx = p->wy = -1;
+    } else {
+        p->wx = m->x;
+        p->wy = m->y;
+        p->mx = m->x / k;
+        p->my = m->y / k;
+    }
+    p->down = m->down;
+    p->pressed = m->pressed;
+    p->released = m->released;
+    p->wheel = 0;
+    p->right = 0;
+    p->touch = 1;
+    p->sb_press = -1;
+    p->drag_steps = 0;
+    if (p->pressed) {
+        p->down_wx = m->x;
+        p->down_wy = m->y;
+        p->dragged = 0;
+        p->drag_y = p->my;
+        p->drag_acc = 0;
+    }
+    p->down_x = p->down_wx < 0 ? -1 : p->down_wx / k;
+    p->down_y = p->down_wy < 0 ? -1 : p->down_wy / k;
+    if (p->down && !p->pressed && p->my >= 0) {
+        p->drag_acc += p->my - p->drag_y;
+        p->drag_y = p->my;
+        if (!p->dragged && (p->my - p->down_y > DRAG_SLOP || p->down_y - p->my > DRAG_SLOP)) {
+            p->dragged = 1;
+        }
+        if (p->dragged) {
+            while (p->drag_acc >= DRAG_STEP) {
+                p->drag_steps++;
+                p->drag_acc -= DRAG_STEP;
+            }
+            while (p->drag_acc <= -DRAG_STEP) {
+                p->drag_steps--;
+                p->drag_acc += DRAG_STEP;
+            }
+        }
+    }
+    p->hover_off = !p->down;            /* a finger: lit only while it is down */
+    p->mouse_live = 1;
+}
+
+int eidos_ui_lower_begin(void)
+{
+    if (g_on_lower) {
+        return 1;
+    }
+    if (!eidos_ui_lower_available()) {
+        return 0;
+    }
+    ptr_save(&g_uptr);
+    if (!g_lower_now) {
+        /* the frame's first: the canvas at the display's size, cleared */
+        int k = g_lptr.k > 0 ? g_lptr.k : 1;
+        int w = (g_lower_w + k - 1) / k, h = (g_lower_h + k - 1) / k;
+        size_t need = (size_t)w * (size_t)h * 4;
+
+        if (g_lcanvas.rgba == NULL || g_lcanvas.w != w || g_lcanvas.h != h) {
+            u8 *px = (u8 *)realloc(g_lcanvas.rgba, need);
+
+            if (px == NULL) {
+                return 0;
+            }
+            g_lcanvas.rgba = px;
+            g_lcanvas.w = w;
+            g_lcanvas.h = h;
+            eidos_ui_dual_note("the lower canvas is %dx%d (k %d) for a %dx%d display", w, h, k, g_lower_w, g_lower_h);
+        }
+        g_lcanvas.k = k;
+        {
+            size_t i;
+
+            for (i = 0; i < need; i += 4) {     /* opaque black: the display shows it as it is */
+                g_lcanvas.rgba[i] = g_lcanvas.rgba[i + 1] = g_lcanvas.rgba[i + 2] = 0;
+                g_lcanvas.rgba[i + 3] = 255;
+            }
+        }
+        g_lcanvas.generation++;
+        memset(&g_lptr.ctx, 0, sizeof(g_lptr.ctx));
+        g_lptr.ctx.canvas = &g_lcanvas;
+        g_lptr.ctx.clip.w = w;
+        g_lptr.ctx.clip.h = h;
+        g_lptr.ctx.bar_top = -1;
+        g_lower_now = 1;
+    }
+    ptr_load(&g_lptr);
+    g_on_lower = 1;
+    return 1;
+}
+
+void eidos_ui_lower_end(void)
+{
+    if (!g_on_lower) {
+        return;
+    }
+    g_lptr.ctx.ox = g_lptr.ctx.oy = 0;
+    ptr_save(&g_lptr);
+    g_lptr.ctx.ox = g_lptr.ctx.oy = 0;
+    ptr_load(&g_uptr);
+    g_on_lower = 0;
+}
+
+int eidos_ui_on_lower(void)
+{
+    return g_on_lower;
+}
+
+const EidosUiCanvas *eidos_ui_lower_canvas(void)
+{
+    return g_lower_shown ? &g_lcanvas : NULL;
+}
+
+void eidos_ui_split_device(int on)
+{
+    g_split_device = on && eidos_ui_lower_available();
+}
+
+int ui_split_device(void)
+{
+    return g_split_device ? (g_on_lower ? 2 : 1) : 0;
+}
+
+int eidos_ui_mouse_held(void)
+{
+    return g_down;
+}
+
+void eidos_ui_set_debug_text(const char *text)
+{
+    g_debug_text = text;
+}
+
+#define NOTE_N 5
+static char g_notes[NOTE_N][80];
+static u32 g_note_at[NOTE_N];
+static int g_note_head;
+
+void eidos_ui_dual_note(const char *fmt, ...)
+{
+    char line[160];
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    fprintf(stderr, "eidos: dual: %s\n", line);
+    snprintf(g_notes[g_note_head], sizeof g_notes[0], "%s", line);
+    g_note_at[g_note_head] = g_in != NULL ? g_in->frame : 0;
+    g_note_head = (g_note_head + 1) % NOTE_N;
+}
+
+/* The frame's end: a recipe that left the lower canvas open is closed, and
+ * the debug overlay is drawn (its lines on the window, the finger's cross
+ * on the lower canvas). */
+static void lower_frame_end(void)
+{
+    if (g_on_lower) {
+        eidos_ui_dual_note("scene %s left the lower canvas open", g_scene != NULL ? g_scene : "?");
+        eidos_ui_lower_end();
+    }
+    if (g_debug_text != NULL) {
+        const char *s = g_debug_text;
+        int y = 4, lines = 1, i;
+
+        for (i = 0; s[i] != '\0'; i++) {
+            lines += s[i] == '\n';
+        }
+        lines += NOTE_N + 1;
+        ui_fill(&g_ctx, 2, 2, 236, lines * 10 + 6, UI_RAW(0x000000u), 210);
+        while (*s != '\0') {
+            char line[96];
+            int n = 0;
+
+            while (s[n] != '\0' && s[n] != '\n' && n < (int)sizeof(line) - 1) {
+                line[n] = s[n];
+                n++;
+            }
+            line[n] = '\0';
+            ui_text(&g_ctx, 6, y, line, UI_RAW(0x7CFC7Cu), -1, UI_FONT_SMALL, 1);
+            y += 10;
+            s += n;
+            if (*s == '\n') {
+                s++;
+            }
+        }
+        ui_text(&g_ctx, 6, y, "events:", UI_RAW(0xC0C0C0u), -1, UI_FONT_SMALL, 1);
+        y += 10;
+        for (i = 0; i < NOTE_N; i++) {
+            int at = (g_note_head + i) % NOTE_N;
+            char line[100];
+
+            if (g_notes[at][0] == '\0') {
+                continue;
+            }
+            snprintf(line, sizeof line, "%u %s", (unsigned)g_note_at[at], g_notes[at]);
+            ui_text(&g_ctx, 6, y, line, UI_RAW(0xF0D060u), -1, UI_FONT_SMALL, 1);
+            y += 10;
+        }
+        if (g_lower_now && g_lptr.mx >= 0) {
+            int x = g_lptr.mx, yy = g_lptr.my;
+            u32 col = g_lptr.down ? 0xFF4040u : 0x40A0FFu;
+
+            ptr_save(&g_uptr);
+            ptr_load(&g_lptr);
+            ui_fill(&g_ctx, x - 6, yy, 13, 1, UI_RAW(col), 255);
+            ui_fill(&g_ctx, x, yy - 6, 1, 13, UI_RAW(col), 255);
+            ptr_load(&g_uptr);
+        }
+    }
+    g_lower_shown = g_lower_now;
+}
+
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas)
 {
@@ -4291,6 +4595,10 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     set_safe(in);
     read_mouse(in);
     touch_scroll_update();
+    if (g_on_lower) {
+        eidos_ui_lower_end();           /* (never left open across frames) */
+    }
+    lower_frame_start(in);
     g_want_text = 0;
     g_want_objs = 0;
     g_want_3d = 0;
@@ -4634,5 +4942,6 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     ring_apply(&g_ctx);
     fade_apply(&g_canvas);
     keep_prev(&g_canvas);
+    lower_frame_end();
     *canvas = &g_canvas;
 }

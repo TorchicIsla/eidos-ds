@@ -105,6 +105,23 @@ struct EidosPlatform {
 
     int dual_cover_ok;              /* the panel texture holds the second
                                        display's card (dual_cover)          */
+    /* The interface's own canvas on the second display (ui.h's lower
+     * canvas): the generation in the panel texture, the picture at the
+     * display's pixels, the finger, the debug overlay. */
+    u32 lower_gen;
+    int lower_ok;
+    u8 *lower_px;
+    int lower_px_w, lower_px_h;
+    u8 *lower_last;                 /* the canvas last uploaded              */
+    size_t lower_last_n;
+    int lm_down, lm_x, lm_y;
+    int dbg_on;
+    int dbg_taps;
+    u64 dbg_tap_at;
+    int dbg_mode;                   /* what the second display showed: 0 DS, 1 card, 2 interface */
+    u64 dbg_t0;
+    u32 dbg_frames, dbg_fps10;
+    char dbg_text[512];
     int touch_down;                 /* the stylus, bottom-screen pixels      */
     int touch_x, touch_y;
 
@@ -732,6 +749,9 @@ static void cover_text(u8 *rgba, int x, int y, int scale, const char *text, u32 
     }
 }
 
+static void lower_upload(EidosPlatform *p, const EidosUiCanvas *lc, SDL_Rect *cover);
+static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2);
+
 static void dual_cover(EidosPlatform *p)
 {
     static u8 rgba[COVER_W * COVER_H * 4];
@@ -781,6 +801,7 @@ static void dual_cover(EidosPlatform *p)
 
     eidos_gpu_upload_panel(p->gl, rgba, COVER_W, COVER_H);
     p->panel_gen_ok = 0;                /* the run-status panel's is gone */
+    p->lower_ok = 0;                    /* ... and the interface's lower canvas */
     p->dual_cover_ok = 1;
 }
 
@@ -815,6 +836,12 @@ static int read_stylus_dual(EidosPlatform *p)
 
     if (!dual_active(p, &w2, &h2)) {
         return 0;
+    }
+    if (p->layout == EIDOS_LAYOUT_ONE && eidos_ui_lower_canvas() != NULL) {
+        /* the interface has the second display (ui.h): its finger is the
+         * interface's (eidos_platform_lower_mouse), not the stylus */
+        p->touch_down = 0;
+        return 1;
     }
     if (!p->swap || p->layout == EIDOS_LAYOUT_ONE) {
         /* the touch screen is on the second display */
@@ -1683,6 +1710,8 @@ static void render(EidosPlatform *p)
     EidosModPanelView view;
     int i, ow, oh, have_panel;
 
+    eidos_ui_set_debug_text(NULL);      /* (the dual-display path sets it again) */
+
     place(p, &pl);
     out_size(p, &ow, &oh);
     viewport(p, &pl, ow, oh, &vp);
@@ -1752,8 +1781,24 @@ static void render(EidosPlatform *p)
                 memset(rects, 0, sizeof rects);
                 dual_fit(ow, oh, &rects[0]);
             }
-            if (covered && !p->dual_cover_ok) {
-                dual_cover(p);
+            {
+                const EidosUiCanvas *lc = eidos_ui_lower_canvas();
+                int mode = 0;
+
+                if (lc != NULL) {
+                    /* the interface's own canvas for the second display */
+                    lower_upload(p, lc, &cover);
+                    mode = 2;
+                    eidos_ui_set_debug_text(dual_debug_text(p, mode, w2, h2));
+                    eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r,
+                                           p->lower_ok ? &cover : NULL);
+                    return;
+                }
+                if (covered && !p->dual_cover_ok) {
+                    dual_cover(p);
+                }
+                mode = covered && p->dual_cover_ok ? 1 : 0;
+                eidos_ui_set_debug_text(dual_debug_text(p, mode, w2, h2));
             }
             cover = second_r[1];
             eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r,
@@ -2979,6 +3024,160 @@ int eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m)
         m->y = my;
     }
     return 1;
+}
+
+/*
+ * The finger on the second display for the interface (ui.h's lower canvas),
+ * in that display's pixels: with the one-screen layout and two displays.
+ * Three quick taps in its top left corner turn the debug overlay on or off
+ * (EIDOS_DUAL_DEBUG=1 starts with it on).
+ */
+int eidos_platform_lower_mouse(EidosPlatform *p, struct EidosUiMouse *m, int *w, int *h)
+{
+    int w2 = 0, h2 = 0, nx = 0, ny = 0, down;
+
+    memset(m, 0, sizeof(*m));
+    m->x = m->y = -1;
+    *w = *h = 0;
+    if (p == NULL || p->layout != EIDOS_LAYOUT_ONE || !dual_active(p, &w2, &h2)) {
+        p->lm_down = 0;
+        return 0;
+    }
+    down = eidos_dual_touch(&nx, &ny);
+    if (down) {
+        p->lm_x = (int)((s64)nx * w2 / 65536);
+        p->lm_y = (int)((s64)ny * h2 / 65536);
+    }
+    m->x = p->lm_x;
+    m->y = p->lm_y;
+    m->down = down;
+    m->pressed = down && !p->lm_down;
+    m->released = !down && p->lm_down;
+    m->touch = 1;
+    if (m->pressed) {
+        u64 now = SDL_GetTicks();
+
+        if (p->lm_x < w2 / 6 && p->lm_y < h2 / 6) {
+            p->dbg_taps = now - p->dbg_tap_at < 600 ? p->dbg_taps + 1 : 1;
+            p->dbg_tap_at = now;
+            if (p->dbg_taps >= 3) {
+                p->dbg_taps = 0;
+                p->dbg_on = !p->dbg_on;
+                eidos_ui_dual_note("debug overlay %s", p->dbg_on ? "on" : "off");
+            }
+        } else {
+            p->dbg_taps = 0;
+        }
+    }
+    p->lm_down = down;
+    *w = w2;
+    *h = h2;
+    return 1;
+}
+
+/* The debug overlay's lines for this frame (NULL: off). */
+static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
+{
+    static int env = -1;
+    const EidosUiCanvas *lc = eidos_ui_lower_canvas();
+    u64 now = SDL_GetTicks();
+    static const char *const modes[3] = { "DS screen", "card", "interface" };
+
+    if (env < 0) {
+        const char *e = getenv("EIDOS_DUAL_DEBUG");
+
+        env = e != NULL && e[0] == '1';
+        p->dbg_on = env;
+    }
+    p->dbg_frames++;
+    if (p->dbg_t0 == 0 || now - p->dbg_t0 >= 1000) {
+        if (p->dbg_t0 != 0) {
+            p->dbg_fps10 = (u32)(p->dbg_frames * 10000u / (u32)(now - p->dbg_t0));
+        }
+        p->dbg_t0 = now;
+        p->dbg_frames = 0;
+    }
+    if (mode != p->dbg_mode) {
+        eidos_ui_dual_note("lower shows %s (scene %s)", modes[mode < 0 || mode > 2 ? 0 : mode], eidos_ui_scene_name());
+        p->dbg_mode = mode;
+    }
+    if (!p->dbg_on) {
+        return NULL;
+    }
+    snprintf(p->dbg_text, sizeof p->dbg_text,
+             "DUAL DEBUG (3 taps top-left: off)\n"
+             "scene %s  fps %u.%u\n"
+             "second %dx%d  lower: %s\n"
+             "canvas %dx%d k%d  gen %u\n"
+             "finger %d,%d %s  stylus %s\n"
+             "layout %d  swap %d  dual_ui %s",
+             eidos_ui_scene_name(), (unsigned)(p->dbg_fps10 / 10), (unsigned)(p->dbg_fps10 % 10),
+             w2, h2, modes[mode < 0 || mode > 2 ? 0 : mode],
+             lc != NULL ? lc->w : 0, lc != NULL ? lc->h : 0, lc != NULL ? lc->k : 0, lc != NULL ? (unsigned)lc->generation : 0u,
+             p->lm_x, p->lm_y, p->lm_down ? "down" : "up", p->touch_down ? "down" : "up",
+             (int)p->layout, p->swap, eidos_ui_lower_available() ? "on" : "off");
+    return p->dbg_text;
+}
+
+/* The lower canvas at the second display's pixels in the panel texture
+ * (each canvas pixel k by k: no filtering), when it changed. */
+static void lower_upload(EidosPlatform *p, const EidosUiCanvas *lc, SDL_Rect *cover)
+{
+    int k = lc->k > 0 ? lc->k : 1, W = lc->w * k, H = lc->h * k, x, y, i;
+
+    cover->x = 0;
+    cover->y = 0;
+    cover->w = W;
+    cover->h = H;
+    if (p->lower_ok && p->lower_gen == lc->generation) {
+        return;
+    }
+    {
+        /* the same picture as the one uploaded (most frames of a list that
+         * stands still): nothing to do */
+        size_t n = (size_t)lc->w * (size_t)lc->h * 4;
+
+        if (p->lower_ok && p->lower_last != NULL && p->lower_last_n == n && memcmp(p->lower_last, lc->rgba, n) == 0) {
+            p->lower_gen = lc->generation;
+            return;
+        }
+        if (p->lower_last_n != n) {
+            free(p->lower_last);
+            p->lower_last = (u8 *)malloc(n);
+            p->lower_last_n = p->lower_last != NULL ? n : 0;
+        }
+        if (p->lower_last != NULL) {
+            memcpy(p->lower_last, lc->rgba, n);
+        }
+    }
+    if (p->lower_px == NULL || p->lower_px_w != W || p->lower_px_h != H) {
+        u8 *px = (u8 *)realloc(p->lower_px, (size_t)W * (size_t)H * 4);
+
+        if (px == NULL) {
+            return;
+        }
+        p->lower_px = px;
+        p->lower_px_w = W;
+        p->lower_px_h = H;
+    }
+    for (y = 0; y < lc->h; y++) {
+        const u32 *src = (const u32 *)(lc->rgba + (size_t)y * (size_t)lc->w * 4);
+        u32 *row = (u32 *)(p->lower_px + (size_t)y * (size_t)k * (size_t)W * 4);
+
+        for (x = 0; x < lc->w; x++) {
+            for (i = 0; i < k; i++) {
+                row[x * k + i] = src[x];
+            }
+        }
+        for (i = 1; i < k; i++) {
+            memcpy(row + (size_t)i * (size_t)W, row, (size_t)W * 4);
+        }
+    }
+    eidos_gpu_upload_panel(p->gl, p->lower_px, W, H);
+    p->lower_gen = lc->generation;
+    p->lower_ok = 1;
+    p->dual_cover_ok = 0;               /* the card is overwritten */
+    p->panel_gen_ok = 0;
 }
 
 /* For checks only: EIDOS_PAD_FAMILY=N (padglyph.h UI_PAD_*) plays a pad of

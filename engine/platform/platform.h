@@ -491,6 +491,9 @@ int  eidos_platform_world_active(const EidosPlatform *p);
 int  eidos_platform_world_2d_hidden(const EidosPlatform *p, int screen);
 void eidos_platform_view_scale(const EidosPlatform *p, s32 *kx, s32 *ky);
 int  eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m);
+/* The finger on the second display for the interface (ui.h's lower
+ * canvas): 1 with the one-screen layout and two displays, its size then. */
+int  eidos_platform_lower_mouse(EidosPlatform *p, struct EidosUiMouse *m, int *w, int *h);
 void eidos_platform_window_size(const EidosPlatform *p, int *w, int *h);
 /* The part of the window the interface may use (the safe area of a phone's
  * notch and corners), in the window's pixels.                             */

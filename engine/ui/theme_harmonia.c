@@ -881,6 +881,10 @@ static void harmonia_dex(EidosUiCtx *c, int open)
     RxDex g;
 
     rx_dex_geom(c, open, &g);
+    if (ui_split_device() == 2) {
+        /* the second display: the lower half alone (its block below) */
+        g.slide = 256;
+    }
     if (g.slide > 0) {
         int x = g.s2.x - 14, w = g.l_end - x, y = g.top + 3, h = g.hh - 6, tx = g.s2.x + g.sw * 62 / 100;
 
@@ -890,6 +894,9 @@ static void harmonia_dex(EidosUiCtx *c, int open)
         oct(c, x, y, w, h, 8, 0, ink, ink, 255);
         oct(c, x, y, w, h, 8, 2, rx_mix(top, 0x000000u, 12, 100), rx_mix(bot, 0x000000u, 12, 100), 255);
         dex_glass(c, &g.s2, g.lit, 0x08B47Bu, 0x008362u, 0x94EE18u);
+    }
+    if (ui_split_device() == 2) {
+        return;
     }
     oct(c, g.x0, g.top, g.u_end - g.x0, g.hh, 9, 0, ink, ink, 255);
     oct(c, g.x0, g.top, g.u_end - g.x0, g.hh, 9, 2, top, bot, 255);

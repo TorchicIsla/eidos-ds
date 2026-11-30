@@ -499,6 +499,7 @@ typedef struct DexLayout {
 static int g_open = 256;
 static int g_opened;
 static int g_slide;             /* how far it has slid (0..200), in step with the game */
+static int g_reg;               /* the registration draws (see below) */
 static int g_slid;              /* it is open */
 static int g_lit_on;            /* its screens are coming on, or on */
 static u32 g_lit_at;
@@ -621,6 +622,58 @@ static void dex_hints(EidosUiCtx *c, const DexHint *h, int n)
     }
 }
 
+/* Two displays (ui.h): the second display's button bar, the hints as
+ * buttons a finger can take (the same keys and taps); the arrows' hint, a
+ * key only, is left to the keys.  On the lower canvas. */
+static void dex_buttons(EidosUiCtx *c, const DexHint *h, int n)
+{
+    int W = c->canvas->w, y = c->canvas->h - UI_LOWER_BAR, i, m = 0, x, bw;
+
+    ui_fill(c, 0, y, W, UI_LOWER_BAR, UI_RAW(0x101012u), 255);
+    ui_fill(c, 0, y, W, 1, UI_DEX2, 255);
+    for (i = 0; i < n; i++) {
+        m += h[i].keys != 0 || h[i].tap_x != 0 || h[i].tap_y != 0;
+    }
+    if (m == 0) {
+        return;
+    }
+    bw = (W - 8 - (m - 1) * 4) / m;
+    x = 4;
+    for (i = 0; i < n; i++) {
+        EidosUiRect r = { x, y + 4, bw, UI_LOWER_BAR - 8 };
+        int st, kw, aw, tx;
+
+        if (h[i].keys == 0 && h[i].tap_x == 0 && h[i].tap_y == 0) {
+            continue;
+        }
+        st = eidos_ui_hit(r);
+        ui_fill(c, r.x, r.y, r.w, r.h, UI_RAW(0x58C048u), 255);
+        ui_fill(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, UI_RAW((st & EIDOS_UI_HOVER) ? 0x3A3A40u : 0x1C1C20u), 255);
+        kw = ui_keycap_w(h[i].key);
+        aw = ui_text_w(ui_tr(h[i].what), UI_FONT_MEDIUM);
+        tx = r.x + (r.w - (aw + 6 + kw)) / 2;
+        tx = ui_text(c, tx, r.y + ui_text_y(r.h, UI_FONT_MEDIUM), ui_tr(h[i].what), UI_RAW(0xFFFFFFu), UI_EDGE,
+                     UI_FONT_MEDIUM, 1) + 6;
+        ui_keycap(c, tx, r.y + (r.h - 13) / 2, h[i].key);
+        if (st & EIDOS_UI_CLICK) {
+            eidos_ui_dual_note("dex button %s", h[i].what);
+            if (h[i].keys != 0) {
+                eidos_ui_hint_press(h[i].keys);
+            } else {
+                eidos_ui_tap(h[i].tap_x, h[i].tap_y, 3);
+            }
+        }
+        x += bw + 4;
+    }
+}
+
+/* The Pokedex across two displays this frame (ui.h): a theme's device,
+ * a second display, and the Pokedex app itself (not the registration). */
+static int dex_split(const DexLayout *L)
+{
+    return L->dev && ui_split_device() != 0 && !g_reg;
+}
+
 /* A click outside the modal is B (the tap at the game's back button). */
 static void outside_back(EidosUiCtx *c, const DexLayout *L, int tx, int ty)
 {
@@ -724,7 +777,7 @@ static void dex_picture(EidosUiCtx *c, int species, int form, int shiny, int x, 
 #define FACT_ENTRY    16
 #define FACT_ALL      31
 static int g_facts = FACT_ALL;
-static int g_reg;               /* the registration draws (not the Pokedex app): no keys to the game, no map */
+/* g_reg: the registration draws (not the Pokedex app): no keys to the game, no map */
 
 static void hw_strings(int species, int form, int caught, char *ht, int htn, char *wt, int wtn)
 {
@@ -929,7 +982,9 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
     EidosUiRect lr;
     int wh;
     DexHint hints[6];
-    int nh = 0;
+    int nh = 0, lower = 0;
+    DexLayout top;
+    char head[64], found[64];
 
     for (i = 0; i < v->count; i++) {
         int s = dex_state(v, v->ids[i]);
@@ -975,18 +1030,25 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         /* the game's own head (ov209 ZUKAN_LIST_DrawHeaderRegional: the
          * save's view mode picks the Unova or the National line; a search's
          * list, ZukanListArgs.mode 1, adds its "SEARCH RESULTS" line) */
-        char head[64], found[64];
         const char *t = ui_game_text(2, DEX_LIST_BANK, dex_national(v) ? DEX_LIST_NATIONAL : DEX_LIST_UNOVA);
 
         snprintf(head, sizeof head, "%s", t != NULL && t[0] != '\0' ? t : ui_tr("POK\xC3\x89" "DEX"));
         t = v->mode == 1 ? ui_game_text(2, DEX_LIST_BANK, DEX_LIST_RESULTS) : "";
         snprintf(found, sizeof found, "%s", t != NULL ? t : "");
-        dex_modal_titled(c, &L, head, L.dev && found[0] == '\0' ? head : found, right);
+        /* (two displays: the head is the second display's) */
+        dex_modal_titled(c, &L, head, dex_split(&L) ? NULL : L.dev && found[0] == '\0' ? head : found, right);
     }
     if (L.dev && g_open < 256) {
         dex_hints(c, NULL, 0);  /* the device is still sliding open */
         dex_view(view);
         return;
+    }
+    top = L;
+    if (dex_split(&L) && eidos_ui_lower_begin()) {
+        /* two displays: the list's half of the device on the second one */
+        lower = 1;
+        dex_layout(c, &L);
+        dex_modal_titled(c, &L, head, found[0] == '\0' ? head : found, right);
     }
 
     lw = iclamp(L.bw * 11 / 20, 200, L.bw - 140);
@@ -1077,8 +1139,10 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
             EidosUiRect sr = { sbx - 3, L.by + j * listh / n, 11, listh / n + 1 };
             int st = eidos_ui_hit(sr);
 
-            if ((st & EIDOS_UI_CLICK) || ((st & EIDOS_UI_HOVER) && in->mouse.down &&
-                                           in->mouse.x >= (sbx - 3) * c->canvas->k)) {
+            int px = -1;
+
+            (void)eidos_ui_mouse_pos(&px, NULL);
+            if ((st & EIDOS_UI_CLICK) || ((st & EIDOS_UI_HOVER) && eidos_ui_mouse_held() && px >= sbx - 3)) {
                 g_target = iclamp((j * 2 + 1) * (v->count - 1) / (n * 2), 0, v->count - 1);
                 g_open_pending = 0;
             }
@@ -1088,6 +1152,10 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         g_target = -1;          /* the player's own keys drive the list */
     }
     outside_back(c, &L, 243, 179);
+    if (lower) {
+        eidos_ui_lower_end();
+        L = top;
+    }
 
     {
         int psel = g_hover_sel >= 0 ? g_game_sel : v->sel;
@@ -1122,6 +1190,10 @@ static void run_list(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
         hints[nh++] = (DexHint){ "SELECT", "Order", 0, 103, 179 };
     }
     dex_hints(c, hints, nh);
+    if (lower && eidos_ui_lower_begin()) {
+        dex_buttons(c, hints, nh);
+        eidos_ui_lower_end();
+    }
     list_steer(v);
 
     view->mode = EIDOS_VIEW_WORLD;
@@ -1307,6 +1379,8 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     int rowh, yrow, tw, th, ymap, infoh, cryw, cell, have_text, font = UI_FONT_MEDIUM, lh = 14;
     DexHint hints[7];
     u32 edge = 0;
+    DexLayout top = *L;
+    int lower = 0;
 
     dex_modal(c, L, NULL, NULL);
     nv = dex_variants(v, vars, DEX_VARS);
@@ -1348,6 +1422,17 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
             eidos_ui_tap(110, 180, 3);
             g_park_wait = 24;
         }
+    }
+
+    if (dex_split(L) && eidos_ui_lower_begin()) {
+        /* two displays: the entry's pages on the second one */
+        lower = 1;
+        dex_layout(c, L);
+        dex_modal(c, L, NULL, NULL);
+        x = L->s2.x + 3;
+        w = L->s2.w - 6;
+        y0 = L->s2.y + 3;
+        y1 = L->s2.y + L->s2.h - 3;
     }
 
     /* from the foot up: the cry and the forms, the map, the text above.
@@ -1498,6 +1583,11 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     hints[nh++] = (DexHint){ "Y", "Cry", BW_KEY_Y, 0, 0 };
     if (nv > 1) {
         hints[nh++] = (DexHint){ "L R", "Form", BW_KEY_R, 0, 0 };
+    }
+    if (lower) {
+        dex_buttons(c, hints, nh);
+        eidos_ui_lower_end();
+        *L = top;
     }
     if (!g_reg) {
         dex_hints(c, hints, nh);        /* (the registration has its own) */
@@ -2020,6 +2110,8 @@ static void dex_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!dex_probe(&v)) {
         return;
     }
+    /* two displays (ui.h): the list and an entry lie across both */
+    eidos_ui_split_device(v.kind == DEX_LIST || v.kind == DEX_ENTRY);
     /* the splash, the list and an entry are one scene to the interface:
      * a change between them crossfades like a change of scene */
     {
