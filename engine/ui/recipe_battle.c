@@ -3227,6 +3227,74 @@ static void target_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             ui_cmd_button(c, back.x, back.y, back.w, back.h, ui_tr("BACK"), UI_GREY, back_hot);
         }
     }
+    if (themed && eidos_ui_lower_begin()) {
+        /* Two displays (ui.h): the targets as the DS's own touch panel, the
+         * foes over the own side, each a tile to tap, BACK under them (the
+         * window keeps its marks on the Pokemon, for the keys) */
+        int W = c->canvas->w, H = c->canvas->h, side, m = 12, g = 10, bh = 44;
+        int th = (H - 2 * m - g - bh - g) / 2;
+
+        battle_box(c, 0, 0, W, H, 255);
+        for (side = 1; side >= 0; side--) {
+            int n = 0, k = 0, tw;
+
+            for (i = 0; i < rows; i++) {
+                n += (vp_list[i] & 1) == side;
+            }
+            if (n == 0) {
+                continue;
+            }
+            tw = (W - 2 * m - (n - 1) * g) / n;
+            for (i = 0; i < rows; i++) {
+                int vp = vp_list[i], tx, ty, st, sel, x0, y0;
+                u8 *poke;
+                MonView mvw;
+                const UiImage *icon;
+
+                if ((vp & 1) != side) {
+                    continue;
+                }
+                x0 = m + k * (tw + g);
+                y0 = m + (side ? 0 : th + g);
+                k++;
+                tx = b.rule == 2 ? t_x[vp - 2] : d_x[vp - 2];
+                ty = b.rule == 2 ? t_y[vp - 2] : d_y[vp - 2];
+                st = hit(c, x0, y0, tw, th);
+                if ((st & EIDOS_UI_CLICK) && legal[i]) {
+                    eidos_ui_dual_note("battle: target %d", vp);
+                    tap_request(tx, ty, bt_sig(&b, 3), in->frame);
+                }
+                poke = poke_at_view(&b, vp);
+                mon_view(poke, &mvw);
+                sel = cur == vp - 2 && legal[i];
+                ui_panel(c, x0, y0, tw, th, UI_CUT_TL | UI_CUT_BR, 6, side ? UI_BODY : UI_NAVY,
+                         sel ? UI_CURSOR : legal[i] ? UI_WHITE : UI_EDGE, 245);
+                icon = ui_mon_icon((u16)mvw.species, (u8)mvw.form, 0);
+                if (icon != NULL) {
+                    ui_image(c, x0 + (tw - icon->w * 2) / 2, y0 + 6, icon, 2);
+                }
+                {
+                    int nw = ui_text_w(mvw.name, UI_FONT_LARGE);
+
+                    ui_text(c, x0 + (tw - nw) / 2, y0 + th - 30, mvw.name, legal[i] ? UI_WHITE : UI_EDGE2,
+                            UI_EDGE, UI_FONT_LARGE, 1);
+                }
+                ui_bar(c, x0 + 10, y0 + th - 12, tw - 20, 4, mvw.hp, mvw.maxhp);
+                if (!legal[i]) {
+                    ui_fill(c, x0 + 3, y0 + 3, tw - 6, th - 6, UI_INK, 140);
+                }
+            }
+        }
+        {
+            int bw = W / 3, bx = W - m - bw, by = H - m - bh, st = hit(c, bx, by, bw, bh);
+
+            ui_cmd_button(c, bx, by, bw, bh, ui_tr("BACK"), UI_GREY, (st & EIDOS_UI_HOVER) != 0);
+            if (st & EIDOS_UI_CLICK) {
+                tap_request(215, 167, bt_sig(&b, 3), in->frame);
+            }
+        }
+        eidos_ui_lower_end();
+    }
     tap_service(bt_sig(&b, 3), in->frame);
     if (eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_B, 2);
@@ -3789,7 +3857,43 @@ static int bag_pockets_theme(EidosUiCtx *c, const EidosUiFrame *in, const BagV *
     return 1;
 }
 
+static void bag_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+
+/*
+ * Two displays (ui.h), a theme that lays the battle out: a screen of the
+ * battle's (its Bag, its party list) on the second display whole; the
+ * window keeps the fight, unblurred, with its plates.
+ */
+static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
+                               void (*body)(EidosUiCtx *, EidosUiView *, const EidosUiFrame *))
+{
+    Bt b;
+    Shell sh;
+    UiBattleLayout l;
+
+    if (ui_theme_active()->battle_layout == NULL || !eidos_ui_lower_begin()) {
+        return 0;
+    }
+    body(c, view, in);
+    eidos_ui_lower_end();
+    view->mode = EIDOS_VIEW_WORLD;
+    view->blur = 0;                 /* the fight in the window, clear       */
+    if (bt_read(&b)) {
+        shell_layout(c, &b, &sh);
+        battle_begin(c, &sh, &l, UI_BATTLE_MESSAGE);
+        shell_draw(c, &b, &sh, NULL, 0);
+    }
+    return 1;
+}
+
 static void bag_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    if (!battle_screen_below(c, view, in, bag_run_body)) {
+        bag_run_body(c, view, in);
+    }
+}
+
+static void bag_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const h0[] = { "A", "Select", "B", "Back" };
     static const char *const h2[] = { "A", "Use", "B", "Back" };
@@ -4374,7 +4478,7 @@ static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int 
 
 static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8 *plist);
 
-static void pl_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+static void pl_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     Bt b;
 
@@ -4382,6 +4486,13 @@ static void pl_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         return;
     }
     pl_draw(c, view, in, b.plist);
+}
+
+static void pl_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    if (!battle_screen_below(c, view, in, pl_run_body)) {
+        pl_run_body(c, view, in);
+    }
 }
 
 /* The same list outside a battle: the evolution scene (ov195) opens it to
@@ -4742,7 +4853,7 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * side inside the box at its right end (above it when it is narrow) */
         UiBattleLayout l;
         EidosUiRect r[2];
-        int bh2 = 24, wide;
+        int bh2 = 24, wide, lower = 0;
 
         battle_place(c, &sh, &l, UI_BATTLE_MESSAGE);
         /* each as wide as its words; side by side in the box when the box
@@ -4756,6 +4867,20 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             r[i].h = bh2;
             r[i].y = wide ? l.msg.y + (l.msg.h - bh2) / 2 : l.msg.y - bh2 - 4;
         }
+        if (eidos_ui_lower_begin()) {
+            /* Two displays (ui.h): the answers below, one over the other,
+             * large; the window keeps the question in its message box */
+            int W = c->canvas->w, H = c->canvas->h, m = 16, g = 14;
+
+            lower = 1;
+            battle_box(c, 0, 0, W, H, 255);
+            for (i = 0; i < 2; i++) {
+                r[i].x = m;
+                r[i].w = W - 2 * m;
+                r[i].h = (H - 2 * m - g) / 2;
+                r[i].y = m + i * (r[i].h + g);
+            }
+        }
         for (i = 0; i < 2; i++) {
             int st = hit(c, r[i].x, r[i].y, r[i].w, r[i].h);
 
@@ -4766,6 +4891,13 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 note_click(&b, i);
                 tap_request(127, tap_y[i], bt_sig(&b, 4), in->frame);
             }
+        }
+        if (lower) {
+            for (i = 0; i < 2; i++) {
+                ui_cmd_button(c, r[i].x, r[i].y, r[i].w, r[i].h, text[i], i == 0 ? UI_MON : UI_GREY,
+                              hovered >= 0 ? hovered == i : cur == i);
+            }
+            eidos_ui_lower_end();
         }
         {
             /* side by side: left and right move the game's cursor too */
@@ -4783,7 +4915,7 @@ static void choice_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             eidos_ui_press(BW_KEY_B, 2);
         }
         shell_draw(c, &b, &sh, question, 0);
-        for (i = 0; i < 2; i++) {
+        for (i = 0; i < 2 && !lower; i++) {
             ui_cmd_button(c, r[i].x, r[i].y, r[i].w, r[i].h, text[i], i == 0 ? UI_MON : UI_GREY,
                           hovered >= 0 ? hovered == i : cur == i);
         }

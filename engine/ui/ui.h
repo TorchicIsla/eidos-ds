@@ -292,6 +292,11 @@ int eidos_ui_title_intro_lower(void);
  * screen as on a DS (the name entry's keyboard) then give the interface
  * up: the game's own screens show, the keyboard below to tap. */
 extern int eidos_ui_dual_display;
+/* ... and the player chose the Dual screen layout (platform.h's
+ * EIDOS_LAYOUT_DUAL): the interface's touch half goes there (the lower
+ * canvas, below).  With One screen the second display shows the DS's
+ * lower screen, as before. */
+extern int eidos_ui_dual_ui;
 
 /*
  * The second display's own canvas (plat_dual.h), for the scenes laid out
@@ -325,6 +330,13 @@ int  eidos_ui_mouse_held(void);
 void eidos_ui_set_debug_text(const char *text);
 /* A dual-display event: to stderr, and the last few shown in the overlay. */
 void eidos_ui_dual_note(const char *fmt, ...);
+/* A screen drawn on the second display whole (a form of touches: the
+ * options, a question, a list), the window keeping the world behind it,
+ * clear: runs `body` on the lower canvas and returns 1; 0 (nothing done)
+ * without a second display. */
+struct EidosUiCtx;
+int  eidos_ui_run_below(struct EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
+                        void (*body)(struct EidosUiCtx *, EidosUiView *, const EidosUiFrame *));
 
 /*
  * The game data's generation.  The interface keeps what it read from the

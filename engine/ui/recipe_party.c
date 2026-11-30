@@ -2455,7 +2455,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         "L R", "Page", "\xE2\x86\x91\xE2\x86\x93", "Pok\xC3\xA9mon", "B", "Back"
     };
     static const u32 keys_n[] = { BW_KEY_RIGHT, BW_KEY_DOWN, BW_KEY_B };
-    int back = 0, split;
+    int back = 0, split, ground = 0;
 
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
@@ -2541,7 +2541,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* Two displays (ui.h), a theme's wide frame: what is touched below (the
      * moves, the pages, the Pokemon, Back; forgetting a move), what is read
      * in the window. */
-    split = wide_frame && !one_screen && eidos_ui_lower_available();
+    split = wide_frame && eidos_ui_lower_available();
     if (s.mode == 2) {
         if (split && eidos_ui_lower_begin()) {
             EidosUiRect fr;
@@ -2639,7 +2639,26 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     {
         int px = card_right ? cx : cx + cardw + 6, pw = cw - cardw - 6;
 
-        if (one_screen && s.page <= 1 && !s.egg) {
+        if (one_screen && s.page <= 1 && !s.egg && split) {
+            /* the one page across two displays: the facts, the stats and
+             * the ability in the window (two columns beside the card); the
+             * moves and the chosen move's card below */
+            int c1 = pw * 48 / 100, c2x = px + c1 + 6, c2w = pw - c1 - 6, yy;
+            int pitch = (ch - 84) / 6 < 17 ? 17 : (ch - 84) / 6 > 24 ? 24 : (ch - 84) / 6;
+            EidosUiRect fr;
+
+            draw_info_page(c, &s, px, cy, c1, ch);
+            yy = draw_stats(c, &s, c2x, cy, c2w, pitch);
+            g_sum_big = 1;
+            draw_ability(c, &s, c2x, yy + 4, c2w, cy + ch - yy - 4);
+            if (eidos_ui_lower_begin()) {
+                summary_lower_ground(c, &fr);
+                ground = 1;
+                draw_moves(c, &s, fr.x + 8, fr.y + 8, fr.w - 16, fr.h - 16 - SUM_NAV_H, 19, in);
+                eidos_ui_lower_end();
+            }
+            g_sum_big = 0;
+        } else if (one_screen && s.page <= 1 && !s.egg) {
             /* a theme's wide screen: the facts and the skills together */
             draw_one_screen(c, &s, px, cy, pw, ch, in);
         } else if (s.page == 0) {
@@ -2652,6 +2671,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             draw_ability(c, &s, px, yy, pw, cy + ch - yy);
             if (eidos_ui_lower_begin()) {
                 summary_lower_ground(c, &fr);
+                ground = 1;
                 draw_moves(c, &s, fr.x + 8, fr.y + 8, fr.w - 16, fr.h - 16 - SUM_NAV_H, 19, in);
                 eidos_ui_lower_end();
             }
@@ -2672,7 +2692,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         eidos_ui_tap(244, 180, 3);
     }
     if (split && eidos_ui_lower_begin()) {
-        if (s.page != 1) {
+        if (!ground) {
             EidosUiRect fr;
 
             summary_lower_ground(c, &fr);

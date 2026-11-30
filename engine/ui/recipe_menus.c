@@ -926,7 +926,17 @@ static void step_text(const OptRow *row, int v, char *out, int max)
 #define OPT_ROW_STEP  21
 #define OPT_CELL_W    52
 
+static void options_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+
+/* Two displays (ui.h): the game's options on the second display, the world above. */
 static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    if (!eidos_ui_run_below(c, view, in, options_run_body)) {
+        options_run_body(c, view, in);
+    }
+}
+
+static void options_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     int max_rows = 5;
     int arr = 0;                /* the theme's arrangement (0: Kosmos's) */
@@ -1453,7 +1463,17 @@ extern u32 avatar_card_generation(void) __attribute__((weak));
                         || g_pic_look != PIC_LOOK())
 extern u32 MYSTATUS_GetSex(const void *mystatus) __attribute__((weak));
 
+static void save_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+
+/* Two displays (ui.h): the save's question on the second display, the world above. */
 static void save_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    if (!eidos_ui_run_below(c, view, in, save_run_body)) {
+        save_run_body(c, view, in);
+    }
+}
+
+static void save_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     SaveInfo s;
     Modal m;
@@ -4797,7 +4817,17 @@ static int relearn_match(void)
     return w != NULL && rdp(w, 0x000) != NULL && rdp(rdp(w, 0x000), 0x10) != NULL;
 }
 
+static void relearn_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+
+/* Two displays (ui.h): the move relearner on the second display, the world above. */
 static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    if (!eidos_ui_run_below(c, view, in, relearn_run_body)) {
+        relearn_run_body(c, view, in);
+    }
+}
+
+static void relearn_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Learn", "B", "Back" };
     static const u32 keys[] = { BW_KEY_A, BW_KEY_B };

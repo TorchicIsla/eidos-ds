@@ -1031,6 +1031,11 @@ static int clampi(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+/* Two displays (ui.h): the desk (the party, the box, the buttons, the
+ * game's windows) on the second display, the details in the window. */
+static int g_pc_split;
+static PcMon g_pc_det_top;
+
 /*
  * Option A's proportions at any size: the party about a quarter of the
  * width, the box as large as the height allows, the details a little less
@@ -1098,6 +1103,15 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
         l->bw = 6 * l->pitch + 12;
         l->pw = tray;
         l->dw = cw - 2 * m - 2 * gap - tray - l->bw;
+        if (g_pc_split) {
+            /* the second display: no details (the window has them), the
+             * buttons a column of their own beside the box */
+            int col = clampi(cw * 22 / 100, 76, 120);
+
+            l->pitch = clampi((cw - 2 * m - 2 * gap - tray - col - 12) / 6, 22, ph > 22 ? ph : 22);
+            l->bw = 6 * l->pitch + 12;
+            l->dw = cw - 2 * m - 2 * gap - tray - l->bw;
+        }
     }
     l->px = m;
     l->py = l->y0;
@@ -1111,6 +1125,10 @@ static void pc_layout(PcLay *l, int cw, int ch, int bar_h)
     l->dx = l->bx + l->bw + gap;
     l->dh = l->bh - 34;
     l->chip_y = l->y0 + l->dh + 4;
+    if (g_pc_split) {
+        l->dh = 0;
+        l->chip_y = l->y0 + 4;
+    }
     /* the party's rows fill the column: taller rows, then the gaps */
     l->row_h = clampi((l->bh - 5 * 4) / 6, 30, 46);
     l->row_gap = clampi((l->bh - 6 * l->row_h) / 5, 0, 10);
@@ -1988,11 +2006,17 @@ static void pc_get_mouse(const EidosUiFrame *in, int k, int cw, int ch, PcMouse 
     all.y = 0;
     all.w = cw;
     all.h = ch;
-    m->down = in->mouse.down;
-    m->pressed = in->mouse.pressed;
-    m->up = in->mouse.released || (eidos_ui_hit(all) & EIDOS_UI_CLICK) != 0;
+    {
+        /* the pointer of the canvas being drawn: the window's, or the
+         * finger on the second display (ui.h) */
+        int px, py, pr = 0, rl = 0;
+
+        m->down = eidos_ui_pointer(&px, &py, &pr, &rl);
+        m->pressed = pr;
+        m->up = rl || (eidos_ui_hit(all) & EIDOS_UI_CLICK) != 0;
+    }
     m->right = eidos_ui_right_click();
-    m->wheel = in->mouse.wheel;
+    m->wheel = eidos_ui_on_lower() ? 0 : in->mouse.wheel;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2012,6 +2036,13 @@ static int chip_geom(const PcLay *l, int i, int *x, int *y, int *w)
 {
     int cwid = (l->dw - 3) / 2;
 
+    if (g_pc_split) {
+        /* the second display: one under another, large enough for a finger */
+        *x = l->dx;
+        *y = l->chip_y + i * 34;
+        *w = l->dw;
+        return 30;
+    }
     *x = l->dx + (i % 2) * (cwid + 3);
     *y = l->chip_y + (i / 2) * 16;
     *w = cwid;
@@ -2301,7 +2332,32 @@ static const char *carry_line(const PcGame *g, int target, char *buf, int cap, i
     return buf;
 }
 
+static void pc_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+
 static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    /* Two displays (ui.h), a theme's PC: the desk below, the details of
+     * the Pokemon under the finger or the focus in the window, across it */
+    g_pc_split = ui_theme_active_has_frame() && eidos_ui_lower_available();
+    if (g_pc_split && eidos_ui_lower_begin()) {
+        int cw = c->canvas->w, ch = c->canvas->h, fx = 0, fy = 0, fw, fh;
+
+        pc_run_body(c, view, in);
+        eidos_ui_lower_end();
+        cw = c->canvas->w;
+        ch = c->canvas->h;
+        fw = cw;
+        fh = ch - ui_bar_h(c);
+        (void)ui_app_window(c, "pc", &fx, &fy, &fw, &fh);
+        ui_header(c, 6, 5, cw - 12, ui_tr("POKEMON STORAGE"), mode_title(g_g.mode), NULL, UI_SKY);
+        details_panel(c, 6, 31, cw - 12, ch - ui_bar_h(c) - 36, &g_pc_det_top, 0, (int)in->frame);
+        return;
+    }
+    g_pc_split = 0;
+    pc_run_body(c, view, in);
+}
+
+static void pc_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     PcLay l;
     const PcGame *g = &g_g;
@@ -2333,7 +2389,8 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     mouse_in = mouse.x >= 0 && mouse.y >= 0;
     /* the keys used last: the pointer resting over the screen selects
      * nothing until it moves or clicks again (nor a finger that has lifted) */
-    mouse_live = mouse_in && eidos_ui_hover_live();
+    mouse_live = mouse_in && (eidos_ui_hover_live() ||
+                              (eidos_ui_on_lower() && (mouse.down || mouse.up || mouse.pressed)));
 
     /* the keys: the recipe's own while nothing of the game's is open */
     vk = g_vkey;
@@ -2733,7 +2790,10 @@ static void pc_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         } else {
             memset(&det, 0, sizeof(det));
         }
-        details_panel(c, l.dx, l.y0, l.dw, l.dh, &det, 0, frame);
+        g_pc_det_top = det;
+        if (!g_pc_split) {
+            details_panel(c, l.dx, l.y0, l.dw, l.dh, &det, 0, frame);
+        }
         for (i = 0; i < ACT_COUNT; i++) {
             static const char *const lab[ACT_COUNT] = { "SUMMARY", "ITEM", "MARK", "RELEASE" };
             int cx, cy, cwid, chh = chip_geom(&l, i, &cx, &cy, &cwid);

@@ -108,6 +108,7 @@ struct EidosPlatform {
     /* The interface's own canvas on the second display (ui.h's lower
      * canvas): the generation in the panel texture, the picture at the
      * display's pixels, the finger, the debug overlay. */
+    int dual_ui;                    /* the Dual screen layout (run as ONE)   */
     u32 lower_gen;
     int lower_ok;
     u8 *lower_px;
@@ -1721,6 +1722,7 @@ static void render(EidosPlatform *p)
         /* the interface's touch-screen scenes give way to the DS's own
          * on a second display (ui.h) */
         eidos_ui_dual_display = p->layout == EIDOS_LAYOUT_ONE && dual_active(p, &w2, &h2);
+        eidos_ui_dual_ui = eidos_ui_dual_display && p->dual_ui;
     }
     have_panel = p->layout != EIDOS_LAYOUT_ONE && panel_view(&vp, &pl, &view) == 0;
     if (have_panel) {
@@ -1977,8 +1979,9 @@ static int set_layout_now(EidosPlatform *p, int layout, int swap, int gap)
     }
     p->layout = layout == EIDOS_LAYOUT_SIDE_BY_SIDE
                 ? EIDOS_LAYOUT_SIDE_BY_SIDE
-                : layout == EIDOS_LAYOUT_ONE ? EIDOS_LAYOUT_ONE
+                : layout == EIDOS_LAYOUT_ONE || layout == EIDOS_LAYOUT_DUAL ? EIDOS_LAYOUT_ONE
                                              : EIDOS_LAYOUT_STACKED;
+    p->dual_ui = layout == EIDOS_LAYOUT_DUAL;
     p->swap = swap != 0;
     p->gap = gap > 0 ? gap : 0;
     layout_size(p, &nw, &nh);
@@ -2102,8 +2105,9 @@ int eidos_platform_init(EidosPlatform **out, const EidosPlatformConfig *cfg)
     p->tex_n[0] = p->tex_n[1] = 1;
     p->layout = cfg->layout == EIDOS_LAYOUT_SIDE_BY_SIDE
                 ? EIDOS_LAYOUT_SIDE_BY_SIDE
-                : cfg->layout == EIDOS_LAYOUT_ONE ? EIDOS_LAYOUT_ONE
+                : cfg->layout == EIDOS_LAYOUT_ONE || cfg->layout == EIDOS_LAYOUT_DUAL ? EIDOS_LAYOUT_ONE
                                                   : EIDOS_LAYOUT_STACKED;
+    p->dual_ui = cfg->layout == EIDOS_LAYOUT_DUAL;
     p->gap = cfg->gap > 0 ? cfg->gap : 0;
     p->swap = cfg->swap_screens != 0;
     p->volume = 100;
@@ -2902,6 +2906,11 @@ int eidos_platform_set_3d2d(EidosPlatform *p, int screen, const struct G3dSnapsh
 /* The one-screen layout                                               */
 /* ------------------------------------------------------------------ */
 
+int eidos_platform_dual_ui(const EidosPlatform *p)
+{
+    return p != NULL && p->dual_ui;
+}
+
 int eidos_platform_layout(const EidosPlatform *p)
 {
     return p == NULL ? EIDOS_LAYOUT_STACKED : p->layout;
@@ -3039,8 +3048,10 @@ int eidos_platform_lower_mouse(EidosPlatform *p, struct EidosUiMouse *m, int *w,
     memset(m, 0, sizeof(*m));
     m->x = m->y = -1;
     *w = *h = 0;
-    if (p == NULL || p->layout != EIDOS_LAYOUT_ONE || !dual_active(p, &w2, &h2)) {
-        p->lm_down = 0;
+    if (p == NULL || p->layout != EIDOS_LAYOUT_ONE || !p->dual_ui || !dual_active(p, &w2, &h2)) {
+        if (p != NULL) {
+            p->lm_down = 0;
+        }
         return 0;
     }
     down = eidos_dual_touch(&nx, &ny);

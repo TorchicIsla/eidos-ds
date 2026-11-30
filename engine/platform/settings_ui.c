@@ -472,6 +472,7 @@ static const ValueName k_value_names[] = {
     { EIDOS_OPT_LAYOUT_ARRANGEMENT,  0, "Stacked" },
     { EIDOS_OPT_LAYOUT_ARRANGEMENT,  1, "Side by side" },
     { EIDOS_OPT_LAYOUT_ARRANGEMENT,  2, "One screen" },
+    { EIDOS_OPT_LAYOUT_ARRANGEMENT,  3, "Dual screen" },
     { EIDOS_OPT_LAYOUT_SWAP,         0, "Off" },
     { EIDOS_OPT_LAYOUT_SWAP,         1, "On" },
     { EIDOS_OPT_EXTRAS_INSTANT_TEXT, 0, "Off" },
@@ -513,6 +514,7 @@ static const ValueName k_choice_names[] = {
     { EIDOS_OPT_LAYOUT_ARRANGEMENT,  0, "Stacked" },
     { EIDOS_OPT_LAYOUT_ARRANGEMENT,  1, "Wide" },
     { EIDOS_OPT_LAYOUT_ARRANGEMENT,  2, "One" },
+    { EIDOS_OPT_LAYOUT_ARRANGEMENT,  3, "Dual" },
 };
 
 #define STR_AUTO         "Auto"
@@ -1328,7 +1330,7 @@ static void build_rows(void)
         add_row(ROW_OPTION, EIDOS_OPT_LAYOUT_ARRANGEMENT, 0);
         add_row(ROW_OPTION, EIDOS_OPT_LAYOUT_SWAP, 0);
         add_row(ROW_OPTION, EIDOS_OPT_LAYOUT_GAP, 0);
-        if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE) {
+        if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) >= EIDOS_LAYOUT_ONE) {
             add_row(ROW_OPTION, EIDOS_OPT_UI_THEME, 0);
         }
         break;
@@ -1352,7 +1354,7 @@ static void build_rows(void)
     case TAB_EXTRAS:
         add_row(ROW_OPTION, EIDOS_OPT_EXTRAS_INSTANT_TEXT, 0);
         add_row(ROW_OPTION, EIDOS_OPT_TRANSITIONS, 0);
-        if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) == EIDOS_LAYOUT_ONE) {
+        if (eidos_settings_get(EIDOS_OPT_LAYOUT_ARRANGEMENT) >= EIDOS_LAYOUT_ONE) {
             /* the battle backdrop is the one-screen layout's own */
             add_row(ROW_OPTION, EIDOS_OPT_BATTLE_BACKDROP, 0);
             add_row(ROW_OPTION, EIDOS_OPT_BATTLE_PLATFORMS, 0);

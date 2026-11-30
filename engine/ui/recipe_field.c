@@ -753,6 +753,7 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     UiFieldMenuLayout fl;
     const UiThemeOps *theme = ui_theme_active();
     static const char *const hints[] = { "X", "Close", "A", "Open", "Arrows", "Move" };
+    int lower = 0;
 
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 1;          /* the game's own empty message frame     */
@@ -1041,6 +1042,19 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     col_rect.h = ch - ui_bar_h(c);
 
     np = read_party(&f, party, 6);
+    /* Two displays (ui.h), a theme's menu: the party and the buttons on the
+     * second display (laid out by the theme for its size); the window
+     * keeps the field, uncovered, and its key hints.  A tap on the field
+     * closes the menu, as a click outside it does. */
+    if (theme->field_menu_layout != NULL && n > 0 && eidos_ui_lower_available() && eidos_ui_lower_begin()) {
+        lower = 1;
+        cw = c->canvas->w;
+        ch = c->canvas->h;
+        col_rect.x = 0;
+        col_rect.y = 0;
+        col_rect.w = 0;
+        col_rect.h = 0;
+    }
     menu_places(c, n, slot_of, np, &fl);
     px = fl.party_x;
     py = fl.party_y;
@@ -1153,6 +1167,20 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
+    if (lower) {
+        /* a tap on the second display off the party and the buttons: back */
+        EidosUiRect whole = { 0, 0, cw, ch };
+
+        if ((eidos_ui_hit(whole) & EIDOS_UI_CLICK) && click_slot < 0 && click_party < 0 &&
+            !(eidos_ui_hit(col_rect) & EIDOS_UI_CLICK) && !(eidos_ui_hit(party_rect) & EIDOS_UI_CLICK)) {
+            click_slot = 6;
+        }
+        eidos_ui_lower_end();
+        cw = c->canvas->w;
+        ch = c->canvas->h;
+        col_rect.x = col_rect.y = col_rect.w = col_rect.h = 0;      /* (the window: nothing of the menu) */
+        party_rect = col_rect;
+    }
     hint = hint_bar(c, ch - ui_bar_h(c), cw, hints, 3);
     {
         /* Title screen: what the DS's soft reset does (L + R + START +

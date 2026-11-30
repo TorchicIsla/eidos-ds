@@ -42,7 +42,7 @@
 /* ------------------------------------------------------------------ */
 
 static const char *const k_modes[] = { "windowed", "fullscreen", "borderless" };
-static const char *const k_arrangements[] = { "vertical", "horizontal", "one" };
+static const char *const k_arrangements[] = { "vertical", "horizontal", "one", "dual" };
 static const char *const k_offon[] = { "off", "on" };
 static const char *const k_backdrops[] = { "real map", "original" };
 static const char *const k_outlines[] = { "off", "thin" };
@@ -75,7 +75,7 @@ static const EidosOption k_options[EIDOS_OPT_COUNT] = {
       NULL, "px", 1, NULL },
     { "Display", "maximized", "Window maximized", EIDOS_OPTKIND_CHOICE, 0, 1,
       1, 0, k_offon, "", 1, NULL },
-    { "Layout", "arrangement", "Screen layout", EIDOS_OPTKIND_CHOICE, 0, 2, 1,
+    { "Layout", "arrangement", "Screen layout", EIDOS_OPTKIND_CHOICE, 0, 3, 1,
       EIDOS_LAYOUT_VERTICAL, k_arrangements, "", 0, NULL },
     { "Layout", "swap_screens", "Swap screens", EIDOS_OPTKIND_CHOICE, 0, 1, 1,
       0, k_offon, "", 0, NULL },
@@ -2687,7 +2687,8 @@ int eidos_settings_parse_arg(int argc, char **argv, int *i)
     if (strcmp(a, "--two-screens") == 0) {
         /* the saved two-screen arrangement, or stacked when one is saved */
         ensure_init();
-        if (g_cur.v[EIDOS_OPT_LAYOUT_ARRANGEMENT] == EIDOS_LAYOUT_ONE) {
+        if (g_cur.v[EIDOS_OPT_LAYOUT_ARRANGEMENT] == EIDOS_LAYOUT_ONE ||
+            g_cur.v[EIDOS_OPT_LAYOUT_ARRANGEMENT] == EIDOS_LAYOUT_DUAL) {
             override_opt(EIDOS_OPT_LAYOUT_ARRANGEMENT, EIDOS_LAYOUT_STACKED);
         }
         return 1;

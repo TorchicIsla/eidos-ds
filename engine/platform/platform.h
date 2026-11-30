@@ -140,6 +140,12 @@ const EidosPadBinding *eidos_default_padmap(u32 *count);
 #define EIDOS_LAYOUT_ONE           2   /* one screen: the world fills the
                                           window, the interface over it
                                           (engine/ui/ui.h)               */
+#define EIDOS_LAYOUT_DUAL          3   /* the one-screen interface, and with a
+                                          second display its touch half
+                                          there (ui.h's lower canvas); one
+                                          display: as EIDOS_LAYOUT_ONE.  The
+                                          platform runs it as ONE (its
+                                          layout reads ONE) with dual_ui on */
 #define EIDOS_LAYOUT_VERTICAL      EIDOS_LAYOUT_STACKED
 #define EIDOS_LAYOUT_HORIZONTAL    EIDOS_LAYOUT_SIDE_BY_SIDE
 
@@ -494,6 +500,8 @@ int  eidos_platform_mouse(const EidosPlatform *p, struct EidosUiMouse *m);
 /* The finger on the second display for the interface (ui.h's lower
  * canvas): 1 with the one-screen layout and two displays, its size then. */
 int  eidos_platform_lower_mouse(EidosPlatform *p, struct EidosUiMouse *m, int *w, int *h);
+/* 1 with the Dual screen layout (EIDOS_LAYOUT_DUAL, run as ONE). */
+int  eidos_platform_dual_ui(const EidosPlatform *p);
 void eidos_platform_window_size(const EidosPlatform *p, int *w, int *h);
 /* The part of the window the interface may use (the safe area of a phone's
  * notch and corners), in the window's pixels.                             */

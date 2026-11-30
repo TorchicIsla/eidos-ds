@@ -163,6 +163,7 @@ int ui_lower_sheet_drawn;
 static int g_lower_sheet_last;      /* the last frame's ui_lower_sheet_drawn */
 static int g_title_intro;           /* eidos_ui_title_intro_lower          */
 int eidos_ui_dual_display;
+int eidos_ui_dual_ui;
 
 /* The scenes the game's own touch screen plays better on a second display
  * than the interface's version (eidos_ui_dual_display). */
@@ -4306,7 +4307,7 @@ static int lower_off(void)
 
 int eidos_ui_lower_available(void)
 {
-    return eidos_ui_dual_display && g_lower_w > 0 && g_lower_h > 0 && !lower_off();
+    return eidos_ui_dual_ui && g_lower_w > 0 && g_lower_h > 0 && !lower_off();
 }
 
 /* The finger on the second display, once a frame: the window's pointer
@@ -4443,6 +4444,18 @@ void eidos_ui_lower_end(void)
 int eidos_ui_on_lower(void)
 {
     return g_on_lower;
+}
+
+int eidos_ui_run_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
+                       void (*body)(EidosUiCtx *, EidosUiView *, const EidosUiFrame *))
+{
+    if (g_on_lower || !eidos_ui_lower_begin()) {
+        return 0;
+    }
+    body(c, view, in);
+    eidos_ui_lower_end();
+    view->blur = 0;                 /* the world in the window, clear */
+    return 1;
 }
 
 const EidosUiCanvas *eidos_ui_lower_canvas(void)
