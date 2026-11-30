@@ -1730,7 +1730,11 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     } else {
         ui_ellipse(c, x + w / 2 - 26, picy + (img != NULL ? img->h * k : 32) - 8, 52, 12,
                    0x0A0A0Au, UI_NONE, 255);
-        if (img != NULL) {
+        if (img != NULL && front) {
+            /* the front in the game's idle loop */
+            ui_mon_front_form_draw_at(c, (u16)species, (u8)form, mon_shiny(s->mon), in->frame, picx, picy,
+                                      img->w * k, img->h * k, k);
+        } else if (img != NULL) {
             ui_image(c, picx, picy, img, k);
         }
         ry = picy + (img != NULL ? img->h * k : 32) + 3;
@@ -2552,7 +2556,8 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* Two displays (ui.h), a theme's wide frame: what is touched below (the
      * moves, the pages, the Pokemon, Back; forgetting a move), what is read
      * in the window. */
-    split = wide_frame && eidos_ui_lower_available();
+    /* (any theme: Kosmos' modal too, the moves and buttons below) */
+    split = eidos_ui_lower_available();
     if (s.mode == 2) {
         if (split && eidos_ui_lower_begin()) {
             EidosUiRect fr;

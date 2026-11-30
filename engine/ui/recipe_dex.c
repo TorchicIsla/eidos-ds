@@ -1314,6 +1314,22 @@ static int dex_variants(const DexNow *v, DexVar *out, int cap)
 static u8 g_map_px[MAP_SW * MAP_SH * 4];
 static UiImage g_map_im;
 
+/* The game's lower screen all but black (a sample of its map area). */
+static int screen_dark(const u8 *scr)
+{
+    u32 sum = 0;
+    int x, y;
+
+    for (y = 8; y < MAP_SH; y += 16) {
+        for (x = 8; x < MAP_SW; x += 16) {
+            const u8 *q = scr + ((size_t)y * 256u + (size_t)x) * 4u;
+
+            sum += (u32)q[0] + q[1] + q[2];
+        }
+    }
+    return sum < 600u;
+}
+
 static const UiImage *map_scaled(const u8 *scr, int tw, int th)
 {
     int x, y;
@@ -1558,8 +1574,21 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     if (!g_reg) {
         int mx = side ? x + 2 : x + (w - tw) / 2, my = ymap + SECT_HEAD + 1, px, py, pressed, released;
 
-        if (v->page == 2 && in->screen_rgba[1] != NULL && tw >= 8 && th >= 8) {
-            ui_image(c, mx, my, map_scaled(in->screen_rgba[1], tw, th), 1);
+        /* the last good map stays up through a frame or two where the
+         * game's screen is dark or the page reads otherwise (a page being
+         * redrawn, a fade): the map no longer blinks out */
+        static u32 map_at;
+        static int map_ok;
+        int fresh = v->page == 2 && in->screen_rgba[1] != NULL && tw >= 8 && th >= 8 && !screen_dark(in->screen_rgba[1]);
+
+        if (fresh) {
+            (void)map_scaled(in->screen_rgba[1], tw, th);
+            map_ok = 1;
+            map_at = in->frame;
+        }
+        if (map_ok && g_map_im.w == iclamp(tw, 8, MAP_SW) && g_map_im.h == iclamp(th, 8, MAP_SH)
+            && (fresh || (in->frame - map_at < 30u && (v->page == 2 || v->page == 0)))) {
+            ui_image(c, mx, my, &g_map_im, 1);
             /* a click on the map taps the game's screen at the same spot */
             (void)eidos_ui_pointer(&px, &py, &pressed, &released);
             if (pressed && px >= mx && py >= my && px < mx + tw && py < my + th) {

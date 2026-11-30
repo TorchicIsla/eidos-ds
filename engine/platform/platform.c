@@ -115,6 +115,7 @@ struct EidosPlatform {
     int lower_px_w, lower_px_h;
     u8 *lower_last;                 /* the canvas last uploaded              */
     size_t lower_last_n;
+    u64 lower_seen_ms;              /* when the lower canvas was last shown  */
     int lm_down, lm_x, lm_y;
     int dbg_on;
     int dbg_taps;
@@ -1623,6 +1624,7 @@ static void upload_panel(EidosPlatform *p, const EidosModPanelView *view)
     p->panel_gen = view->generation;
     p->panel_gen_ok = 1;
     p->dual_cover_ok = 0;               /* the card is overwritten        */
+    p->lower_ok = 0;                    /* ... and the lower canvas       */
     p->panel_w = view->w;
     p->panel_h = view->h;
     if (p->gl != NULL) {
@@ -1790,10 +1792,24 @@ static void render(EidosPlatform *p)
                 if (lc != NULL) {
                     /* the interface's own canvas for the second display */
                     lower_upload(p, lc, &cover);
+                    p->lower_seen_ms = SDL_GetTicks();
                     mode = 2;
                     eidos_ui_set_debug_text(dual_debug_text(p, mode, w2, h2));
                     eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r,
                                            p->lower_ok ? &cover : NULL);
+                    return;
+                }
+                if (covered && p->dual_ui && p->lower_ok && !p->dual_cover_ok
+                    && SDL_GetTicks() - p->lower_seen_ms < 1200u) {
+                    /* between two screens of the interface (the menu into
+                     * the Pokedex, a page turning): the last lower picture
+                     * stays up rather than the card flashing in between */
+                    cover.x = 0;
+                    cover.y = 0;
+                    cover.w = p->lower_px_w;
+                    cover.h = p->lower_px_h;
+                    eidos_ui_set_debug_text(dual_debug_text(p, 3, w2, h2));
+                    eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r, &cover);
                     return;
                 }
                 if (covered && !p->dual_cover_ok) {
@@ -3092,7 +3108,7 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
     static int env = -1;
     const EidosUiCanvas *lc = eidos_ui_lower_canvas();
     u64 now = SDL_GetTicks();
-    static const char *const modes[3] = { "DS screen", "card", "interface" };
+    static const char *const modes[4] = { "DS screen", "card", "interface", "held" };
 
     if (env < 0) {
         const char *e = getenv("EIDOS_DUAL_DEBUG");
