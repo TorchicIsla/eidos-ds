@@ -763,7 +763,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     int cw = c->canvas->w, ch = c->canvas->h;
     int hints_y = ch - ui_bar_h(c), mx, my, mw, mh, pad = 8, hdr = 22;
     int list_x, list_w, det_x, det_w, body_y, body_h, rowh, rows, total, i, sb, rw;
-    int top_y, top_h, lower = 0;
+    int top_y, top_h, lower = 0, split = 0;
     int hover_item = 0, sel_item = 0, hover_row = -1;
     int browse;
     u32 now = in->frame;
@@ -866,6 +866,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         int lmx = 0, lmy = 0, lmw = c->canvas->w, lmh = c->canvas->h;
 
         lower = 1;
+        split = 1;
         if (!ui_app_window(c, "shop", &lmx, &lmy, &lmw, &lmh)) {
             ui_panel(c, lmx, lmy, lmw, lmh, UI_CUT_TL | UI_CUT_BR, 10, MODAL_FILL, EDGE_BLUE, 255);
         }
@@ -988,7 +989,14 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     (void)hover_row;
 
     if (!browse && s.state != S_INIT) {
-        draw_dialog(c, &s, mx, my, mw, mh);
+        if (split && eidos_ui_lower_begin()) {
+            /* two displays: the question, the amount and YES / NO over the
+             * list on the second display, where they are touched */
+            draw_dialog(c, &s, 0, 0, c->canvas->w, c->canvas->h);
+            eidos_ui_lower_end();
+        } else {
+            draw_dialog(c, &s, mx, my, mw, mh);
+        }
     }
 
     /* ---- the key hints ---------------------------------------------- */

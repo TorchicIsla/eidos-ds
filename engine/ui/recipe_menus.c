@@ -928,12 +928,11 @@ static void step_text(const OptRow *row, int v, char *out, int max)
 
 static void options_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
 
-/* Two displays (ui.h): the game's options on the second display, the world above. */
+/* (Two displays: the author's screens as they are, one screen; the field
+ * menu's OPTIONS opens the port's Settings, hook ingame_settings.) */
 static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
-    if (!eidos_ui_run_below(c, view, in, options_run_body)) {
-        options_run_body(c, view, in);
-    }
+    options_run_body(c, view, in);
 }
 
 static void options_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -4372,6 +4371,81 @@ static void townmap_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     ui_letters(NULL, info, 0, 0, 0, 0, &iw, &ih);
     left_h = maph + 4 + 4 + 24;
     right_h = ih + 16;
+    if (ui_theme_active_has_frame() && eidos_ui_lower_available()) {
+        /* Two displays (ui.h), a theme's window: the town in the game's
+         * words in the window, across it; the map (the stylus), Fly, Zoom
+         * and Back on the second display, the map at its own size */
+        int W, H, bx, by, n = pick ? 3 : 2, tw, x;
+
+        mh = IN_HEAD + right_h + 10;
+        if (mh < IN_HEAD + 60) mh = IN_HEAD + 60;
+        mx = (cw - mw) / 2;
+        my = (ch - 17 - mh) / 2;
+        if (my < 2) my = 2;
+        g_in_app = "townmap";
+        in_window(c, mx, my, mw, mh, win_bmp_of(rdp(w, 0xC4)));
+        in_panel(c, mx + 10, my + IN_HEAD, mw - 20, mh - IN_HEAD - 10);
+        if (ih > 0) {
+            EidosUiRect saved;
+
+            ui_push(c, 0, 0, &saved);
+            ui_clip(c, mx + 12, my + IN_HEAD + 2, mw - 24, mh - IN_HEAD - 14);
+            ui_letters(c, info, mx + 10 + (iw < mw - 32 ? (mw - 20 - iw) / 2 : 6), my + IN_HEAD + 8, UI_WHITE,
+                       IN_SHADOW, NULL, NULL);
+            ui_pop(c, 0, 0, &saved);
+        }
+        if (pick) {
+            ui_hints(c, ch - ui_bar_h(c), cw, hints, 2, keys);
+        } else {
+            ui_hints(c, ch - ui_bar_h(c), cw, hints_view, 1, keys_view);
+        }
+        if (eidos_ui_right_click()) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        if (!eidos_ui_lower_begin()) {
+            return;
+        }
+        W = c->canvas->w;
+        H = c->canvas->h;
+        g_in_app = "townmap";
+        in_window(c, 0, 0, W, H, NULL);
+        bx = (W - 256) / 2;
+        by = (H - 34 - 4 - TM_MAP_H) / 2;
+        if (by < 4) by = 4;
+        ui_panel(c, bx - 2, by - 2, 256 + 4, TM_MAP_H + 4, UI_CUT_TL | UI_CUT_BR, 4, UI_BODY2, UI_EDGE, 255);
+        if (in->screen_rgba[1] != NULL) {
+            ui_blit_screen(c, bx, by, in->screen_rgba[1], 0, 0, 256, TM_MAP_H, 1, 0);
+        }
+        r.x = bx; r.y = by; r.w = 256; r.h = TM_MAP_H;
+        {
+            /* a finger on the map is the stylus there (the finger below
+             * never hovers: its place, held) */
+            int px, py;
+
+            if (eidos_ui_held() && eidos_ui_mouse_pos(&px, &py) && px >= r.x && py >= r.y && px < r.x + r.w
+                && py < r.y + r.h) {
+                eidos_ui_tap(px - r.x, py - r.y, 2);
+            }
+        }
+        tw = (W - 20 - 6 * (n - 1)) / n;
+        x = 10;
+        y = H - 34;
+        if (pick) {
+            if (in_tile_words(c, x, y, tw, 28, NULL, ui_tr("Fly"), rdp(w, 0x134) != NULL && eidos_ui_keys_lit(), 0)
+                & EIDOS_UI_CLICK) {
+                eidos_ui_press(BW_KEY_A, 2);
+            }
+            x += tw + 6;
+        }
+        if (in_tile_words(c, x, y, tw, 28, NULL, ui_tr("Zoom"), 0, 0) & EIDOS_UI_CLICK) {
+            eidos_ui_tap(177, 179, 3);
+        }
+        if (in_tile_words(c, x + tw + 6, y, tw, 28, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
+            eidos_ui_tap(243, 179, 3);
+        }
+        eidos_ui_lower_end();
+        return;
+    }
     mh = IN_HEAD + (left_h > right_h ? left_h : right_h) + 10;
     mx = (cw - mw) / 2;
     my = (ch - 17 - mh) / 2;
@@ -4890,65 +4964,29 @@ static int relearn_match(void)
     return w != NULL && rdp(w, 0x000) != NULL && rdp(rdp(w, 0x000), 0x10) != NULL;
 }
 
-static void relearn_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
-
-/* Two displays (ui.h): the move relearner on the second display, the world above. */
-static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+/* The relearner's list: up to `rows` tiles from (x, y), w wide; a tile
+ * taps the game's row or walks the game's cursor to it. */
+static void rl_list(EidosUiCtx *c, const u16 *moves, int count, int sel, int scroll, int x, int y, int w, int rows)
 {
-    if (!eidos_ui_run_below(c, view, in, relearn_run_body)) {
-        relearn_run_body(c, view, in);
-    }
-}
-
-static void relearn_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
-{
-    static const char *const hints[] = { "A", "Learn", "B", "Back" };
-    static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
     static int first;
-    const u8 *w = (const u8 *)app_work(RL_OVERLAY), *mon;
-    const u16 *moves;
-    int cw = c->canvas->w, ch = c->canvas->h;
-    int mw = cw - 24 < 460 ? cw - 24 : 460, mh = IN_HEAD + RL_ROWS * 30 + 8;
-    int mx = (cw - mw) / 2, my, lw, rx, rw, count, sel, scroll, i, y;
-    char name[40], line[48];
+    int i;
+    char name[40];
 
-    (void)in;
-    in_view(view);
-    if (w == NULL || (mon = (const u8 *)rdp(w, 0x000)) == NULL || (moves = (const u16 *)rdp(mon, 0x10)) == NULL) {
-        return;
-    }
-    count = w[0x1B8];
-    if (count <= 0 || count > 64) {
-        for (count = 0; count < 64 && moves[count] != 0 && moves[count] != 0xFFFFu; count++) {
-        }
-    }
-    scroll = (int)rd16(mon, 0x16);
-    sel = scroll + (int)rd16(mon, 0x14);     /* the move in the whole list */
-    my = (ch - 17 - mh - 48) / 2;
-    if (my < 4) my = 4;
-    g_in_app = "relearn-list";
-    in_window(c, mx, my, mw, mh, NULL);
-    if (ui_theme_active_has_frame()) {
-        ui_header(c, mx + 3, my + 3, mw - 6, ui_tr("REMEMBER A MOVE"), "", "", UI_SKY);     /* the theme's own head */
-    } else {
-        ui_text(c, mx + 12, my + 6, ui_tr("REMEMBER A MOVE"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
-    }
-    lw = mw * 11 / 20;
     if (sel < first) first = sel;
-    if (sel >= first + RL_ROWS) first = sel - RL_ROWS + 1;
-    if (first > count - RL_ROWS) first = count - RL_ROWS;
+    if (sel >= first + rows) first = sel - rows + 1;
+    if (first > count - rows) first = count - rows;
     if (first < 0) first = 0;
-    for (i = 0; i < RL_ROWS && first + i < count; i++) {
+    for (i = 0; i < rows && first + i < count; i++) {
         int row = first + i, mv = moves[row], st, dy, type;
         const char *game = ui_game_text(2, 203, (u32)mv);
         const char *nm = ui_move_name_modern(mv, game);
 
-        st = in_tile(c, mx + 12, my + IN_HEAD + 30 * i, lw - 12, 26, row == sel, &dy);
+        st = in_tile(c, x, y + 30 * i, w, 26, row == sel, &dy);
         snprintf(name, sizeof name, "%s", nm != NULL ? nm : game);
-        ui_text(c, mx + 24, my + IN_HEAD + 30 * i + dy + ui_text_y(26, UI_FONT_LARGE), name, UI_WHITE, IN_SHADOW,
+        ui_text(c, x + 12, y + 30 * i + dy + ui_text_y(26, UI_FONT_LARGE), name, UI_WHITE, IN_SHADOW,
                 UI_FONT_LARGE, 1);
         type = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 0) : 0;
-        ui_type_tag(c, mx + lw - 12 - 50, my + IN_HEAD + 30 * i + dy + 7, 46, type);
+        ui_type_tag(c, x + w - 50, y + 30 * i + dy + 7, 46, type);
         if (st & EIDOS_UI_CLICK) {
             if (row >= scroll && row < scroll + 4) {
                 eidos_ui_tap(128, 80 + 24 * (row - scroll), 3);
@@ -4960,46 +4998,99 @@ static void relearn_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
             }
         }
     }
-    /* the chosen move: its numbers and its text */
-    rx = mx + lw + 6;
-    rw = mx + mw - 12 - rx;
+}
+
+/* The chosen move's numbers and text in a panel (rx, y, rw, h). */
+static void rl_detail(EidosUiCtx *c, int mv, int rx, int y, int rw, int h, int lines)
+{
+    int pw, ac, pp;
+    int px[3] = { 10, 90, 150 }, vx[3] = { 50, 116, 166 }, j;
+    char desc[400], line[48];
+
+    pw = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 3) : 0;
+    ac = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 4) : 0;
+    pp = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 5) : 0;
+    /* the three numbers at their places in a panel of 186 or more;
+     * in a narrower one (a tablet's 4:3 canvas) in three equal columns,
+     * each value just after its label, so PP stays inside */
+    if (rw < 186) {
+        static const char *const labs[3] = { "POWER", "ACC", "PP" };
+
+        for (j = 0; j < 3; j++) {
+            px[j] = 8 + j * (rw - 12) / 3;
+            vx[j] = px[j] + ui_text_w(ui_tr(labs[j]), UI_FONT_SMALL) + 3;
+        }
+    }
+    in_panel(c, rx, y, rw, h);
+    ui_text(c, rx + px[0], y + 6, ui_tr("POWER"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+    snprintf(line, sizeof line, "%s", pw > 1 ? "" : "---");
+    if (pw > 1) snprintf(line, sizeof line, "%d", pw);
+    ui_text(c, rx + vx[0], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
+    ui_text(c, rx + px[1], y + 6, ui_tr("ACC"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+    snprintf(line, sizeof line, "%s", "---");
+    if (ac > 0 && ac <= 100) snprintf(line, sizeof line, "%d", ac);
+    ui_text(c, rx + vx[1], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
+    ui_text(c, rx + px[2], y + 6, ui_tr("PP"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
+    snprintf(line, sizeof line, "%d", pp);
+    ui_text(c, rx + vx[2], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
+    ui_fill(c, rx + 8, y + 20, rw - 16, 1, UI_EDGE, 255);
+    flatten(ui_game_text(2, 202, (u32)mv), desc, (int)sizeof desc);
+    wrapped(c, rx + 10, y + 26, rw - 20, 13, UI_FONT_SMALL, desc, UI_LIGHT, IN_SHADOW, lines);
+}
+
+static void relearn_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    static const char *const hints[] = { "A", "Learn", "B", "Back" };
+    static const u32 keys[] = { BW_KEY_A, BW_KEY_B };
+    const u8 *w = (const u8 *)app_work(RL_OVERLAY), *mon;
+    const u16 *moves;
+    int cw = c->canvas->w, ch = c->canvas->h;
+    int mw = cw - 24 < 460 ? cw - 24 : 460, mh = IN_HEAD + RL_ROWS * 30 + 8;
+    int mx = (cw - mw) / 2, my, lw, rx, rw, count, sel, scroll, y;
+    /* Two displays (ui.h), a theme's window: the chosen move in the window,
+     * across it; the list, Back and the YES / NO on the second display */
+    int split = ui_theme_active_has_frame() && eidos_ui_lower_available();
+    const void *mwin, *menu;
+
+    in_view(view);
+    if (w == NULL || (mon = (const u8 *)rdp(w, 0x000)) == NULL || (moves = (const u16 *)rdp(mon, 0x10)) == NULL) {
+        return;
+    }
+    count = w[0x1B8];
+    if (count <= 0 || count > 64) {
+        for (count = 0; count < 64 && moves[count] != 0 && moves[count] != 0xFFFFu; count++) {
+        }
+    }
+    scroll = (int)rd16(mon, 0x16);
+    sel = scroll + (int)rd16(mon, 0x14);     /* the move in the whole list */
+    mwin = rdp(w, 0x004 + 7 * 4);
+    menu = rdp(w, 0x1E0);
+    if (split) {
+        mh = IN_HEAD + RL_ROWS * 30 - 34 + 12;
+    }
+    my = (ch - 17 - mh - 48) / 2;
+    if (my < 4) my = 4;
+    g_in_app = "relearn-list";
+    in_window(c, mx, my, mw, mh, NULL);
+    if (ui_theme_active_has_frame()) {
+        ui_header(c, mx + 3, my + 3, mw - 6, ui_tr("REMEMBER A MOVE"), "", "", UI_SKY);     /* the theme's own head */
+    } else {
+        ui_text(c, mx + 12, my + 6, ui_tr("REMEMBER A MOVE"), IN_TITLE, IN_SHADOW, UI_FONT_SMALL, 1);
+    }
+    lw = mw * 11 / 20;
+    if (split) {
+        rx = mx + 12;
+        rw = mw - 24;
+    } else {
+        rl_list(c, moves, count, sel, scroll, mx + 12, my + IN_HEAD, lw - 12, RL_ROWS);
+        rx = mx + lw + 6;
+        rw = mx + mw - 12 - rx;
+    }
     y = my + IN_HEAD;
     if (sel >= 0 && sel < count) {
-        int mv = moves[sel], pw, ac, pp;
-        int px[3] = { 10, 90, 150 }, vx[3] = { 50, 116, 166 }, j;
-        char desc[400];
-
-        pw = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 3) : 0;
-        ac = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 4) : 0;
-        pp = WAZA_TOOL_GetParam != NULL ? (int)WAZA_TOOL_GetParam((u32)mv, 5) : 0;
-        /* the three numbers at their places in a panel of 186 or more;
-         * in a narrower one (a tablet's 4:3 canvas) in three equal columns,
-         * each value just after its label, so PP stays inside */
-        if (rw < 186) {
-            static const char *const labs[3] = { "POWER", "ACC", "PP" };
-
-            for (j = 0; j < 3; j++) {
-                px[j] = 8 + j * (rw - 12) / 3;
-                vx[j] = px[j] + ui_text_w(ui_tr(labs[j]), UI_FONT_SMALL) + 3;
-            }
-        }
-        in_panel(c, rx, y, rw, RL_ROWS * 30 - 34);
-        ui_text(c, rx + px[0], y + 6, ui_tr("POWER"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
-        snprintf(line, sizeof line, "%s", pw > 1 ? "" : "---");
-        if (pw > 1) snprintf(line, sizeof line, "%d", pw);
-        ui_text(c, rx + vx[0], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-        ui_text(c, rx + px[1], y + 6, ui_tr("ACC"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
-        snprintf(line, sizeof line, "%s", "---");
-        if (ac > 0 && ac <= 100) snprintf(line, sizeof line, "%d", ac);
-        ui_text(c, rx + vx[1], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-        ui_text(c, rx + px[2], y + 6, ui_tr("PP"), UI_GREY, IN_SHADOW, UI_FONT_SMALL, 1);
-        snprintf(line, sizeof line, "%d", pp);
-        ui_text(c, rx + vx[2], y + 3, line, UI_WHITE, IN_SHADOW, UI_FONT_LARGE, 1);
-        ui_fill(c, rx + 8, y + 20, rw - 16, 1, UI_EDGE, 255);
-        flatten(ui_game_text(2, 202, (u32)mv), desc, (int)sizeof desc);
-        wrapped(c, rx + 10, y + 26, rw - 20, 13, UI_FONT_SMALL, desc, UI_LIGHT, IN_SHADOW, 6);
+        rl_detail(c, moves[sel], rx, y, rw, RL_ROWS * 30 - 34, split ? 7 : 6);
     }
-    if (in_tile_words(c, rx, my + IN_HEAD + RL_ROWS * 30 - 30, rw, 26, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
+    if (!split && in_tile_words(c, rx, my + IN_HEAD + RL_ROWS * 30 - 30, rw, 26, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
         eidos_ui_tap(232, 180, 3);
     }
     /* the game's question and its YES / NO: the game prints its messages
@@ -5008,15 +5099,31 @@ static void relearn_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
      * question after B never showed and its YES / NO could not be
      * answered (#24) */
     {
-        const void *mwin = rdp(w, 0x004 + 7 * 4);
         int bh = mwin != NULL ? ui_textbox_h(mwin) : 0;
 
         if (bh > 0) {
             ui_textbox_draw(c, UI_TEXTBOX_SYSTEM, mx, my + mh + 4, mw, mwin, -1, -1);
         }
-        if (rdp(w, 0x1E0) != NULL) {
-            ui_taskmenu(c, rdp(w, 0x1E0), mx + mw, my + mh, UI_CHOICE_SYSTEM);
+        if (menu != NULL && !split) {
+            ui_taskmenu(c, (void *)menu, mx + mw, my + mh, UI_CHOICE_SYSTEM);
         }
+    }
+    if (split && eidos_ui_lower_begin()) {
+        int W = c->canvas->w, H = c->canvas->h, rows = (H - 8 - 8 - 30) / 30;
+
+        g_in_app = "relearn-list";
+        in_window(c, 0, 0, W, H, NULL);
+        if (rows > 8) rows = 8;
+        if (rows < 3) rows = 3;
+        rl_list(c, moves, count, sel, scroll, 10, 8, W - 20, rows);
+        if (in_tile_words(c, 10, H - 34, W - 20, 26, NULL, ui_tr("Back"), 0, 0) & EIDOS_UI_CLICK) {
+            eidos_ui_tap(232, 180, 3);
+        }
+        if (menu != NULL) {
+            /* the question's YES / NO over the list's foot, at the right */
+            ui_taskmenu(c, (void *)menu, W - 10, H - 40, UI_CHOICE_SYSTEM);
+        }
+        eidos_ui_lower_end();
     }
     /* the keys walk the game's cursor to a row off its screen; the walk
      * stops at the row, when the cursor no longer moves, after as many

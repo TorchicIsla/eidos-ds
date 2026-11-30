@@ -2556,8 +2556,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     /* Two displays (ui.h), a theme's wide frame: what is touched below (the
      * moves, the pages, the Pokemon, Back; forgetting a move), what is read
      * in the window. */
-    /* (any theme: Kosmos' modal too, the moves and buttons below) */
-    split = eidos_ui_lower_available();
+    split = wide_frame && eidos_ui_lower_available();
     if (s.mode == 2) {
         if (split && eidos_ui_lower_begin()) {
             EidosUiRect fr;

@@ -3864,6 +3864,10 @@ static void bag_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
  * battle's (its Bag, its party list) on the second display whole; the
  * window keeps the fight, unblurred, with its plates.
  */
+/* What the screen on the second display has the window read out: the item
+ * the Bag points at, its name and text (set by the body, each frame). */
+static char g_below_name[48], g_below_text[300];
+
 static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                                void (*body)(EidosUiCtx *, EidosUiView *, const EidosUiFrame *))
 {
@@ -3874,6 +3878,8 @@ static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFr
     if (ui_theme_active()->battle_layout == NULL || !eidos_ui_lower_begin()) {
         return 0;
     }
+    g_below_name[0] = '\0';
+    g_below_text[0] = '\0';
     body(c, view, in);
     eidos_ui_lower_end();
     view->mode = EIDOS_VIEW_WORLD;
@@ -3882,6 +3888,22 @@ static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFr
         shell_layout(c, &b, &sh);
         battle_begin(c, &sh, &l, UI_BATTLE_MESSAGE);
         shell_draw(c, &b, &sh, NULL, 0);
+        if (g_below_name[0] != '\0' && l.msg.w > 40 && l.msg.h > 16) {
+            /* the item pointed at below, read in the battle's message box */
+            int nx;
+
+            battle_box(c, l.msg.x, l.msg.y, l.msg.w, l.msg.h, 235);
+            nx = ui_text(c, l.msg.x + 10, l.msg.y + 4, g_below_name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+            if (g_below_text[0] != '\0') {
+                if (l.msg.h >= 34) {
+                    draw_wrapped(c, l.msg.x + 10, l.msg.y + 20, l.msg.w - 20, g_below_text, UI_FONT_SMALL, 11,
+                                 (l.msg.h - 22) / 11, UI_LIGHT, UI_EDGE);
+                } else {
+                    draw_wrapped(c, nx + 10, l.msg.y + 6, l.msg.x + l.msg.w - 10 - (nx + 10), g_below_text,
+                                 UI_FONT_SMALL, 11, 1, UI_LIGHT, UI_EDGE);
+                }
+            }
+        }
     }
     return 1;
 }
@@ -4107,7 +4129,11 @@ static void bag_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             int qty = 0, item = bag_item(&v, v.pocket, v.scroll * 6 + shown, &qty);
 
             ui_panel(c, ix, detail_y, iw, nav_y - detail_y - 3, UI_CUT_TL | UI_CUT_BR, 4, 0x2A0814u, UI_RED, 255);
+            if (item != 0) {
+                item_name(item, g_below_name, sizeof(g_below_name));
+            }
             if (item != 0 && msg_line(MSG_DESC, (u32)item, desc, sizeof(desc))) {
+                snprintf(g_below_text, sizeof g_below_text, "%s", desc);
                 draw_wrapped(c, ix + 6, detail_y + 3, iw - 12, desc, UI_FONT_SMALL, 11, 3, UI_LIGHT,
                              UI_RED2);
             }
