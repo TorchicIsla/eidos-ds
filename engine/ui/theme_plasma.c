@@ -1078,6 +1078,13 @@ static int plasma_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame)
     int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c), l = LEAN(h) / 2;
     int x0 = frame->x - 12, x1 = frame->x + frame->w + 12;
 
+    if (strcmp(app, "menu-lower") == 0) {
+        /* the start menu on the second display: the party screen's leaning
+         * ground in its blue, over the whole display */
+        ui_fill(c, 0, 0, w, c->canvas->h, R(0x0C0C0Cu), 255);
+        plasma_ground(c, w, c->canvas->h, 46, 0x1478D0u);
+        return 1;
+    }
     if (strcmp(app, "press-start") == 0) {
         /* a thin band across the screen between two white rules */
         ui_fill(c, 0, frame->y, w, frame->h, R(0x101010u), 200);

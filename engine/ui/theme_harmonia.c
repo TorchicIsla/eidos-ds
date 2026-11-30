@@ -948,6 +948,24 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
 {
     int w = c->canvas->w, h = c->canvas->h - ui_bar_h(c);
 
+    if (strcmp(app, "menu-lower") == 0) {
+        /* the start menu on the second display: the party screen's ground,
+         * near black, the faint blue grid with its marks where lines cross */
+        int x, y, H = c->canvas->h;
+
+        ui_fill(c, 0, 0, w, H, R(0x10141Cu), 255);
+        for (y = 14; y < H; y += 24) {
+            ui_fill(c, 0, y, w, 1, R(0x1C2C40u), 255);
+        }
+        for (x = 12; x < w; x += 24) {
+            ui_fill(c, x, 0, 1, H, R(0x1C2C40u), 255);
+            for (y = 14; y < H; y += 24) {
+                ui_fill(c, x - 1, y, 3, 1, R(0x2C4660u), 255);
+                ui_fill(c, x, y - 1, 1, 3, R(0x2C4660u), 255);
+            }
+        }
+        return 1;
+    }
     if (strcmp(app, "press-start") == 0) {
         /* the DS's: the words alone over the scene, a soft shade behind */
         int i;
