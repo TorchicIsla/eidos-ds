@@ -1816,6 +1816,8 @@ static void battle_begin(EidosUiCtx *c, Shell *s, UiBattleLayout *l, int what)
     }
 }
 
+#define LOWER_BACK_H 44     /* the second display's Back under the moves */
+
 /* The box behind a message or the prompt: the theme's, or Kosmos's panel. */
 static void battle_box(EidosUiCtx *c, int x, int y, int w, int h, int a)
 {
@@ -1825,6 +1827,51 @@ static void battle_box(EidosUiCtx *c, int x, int y, int w, int h, int a)
         t->battle_box(c, x, y, w, h, a);
     } else {
         ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE, a);
+    }
+}
+
+/*
+ * Two displays (ui.h): a choice's four tiles (the commands, the moves) on
+ * the second display, two by two over all of it, the window keeping the
+ * fight and its message across its width.  Begins the lower canvas (1) and
+ * puts the tiles' places in r; `foot`: room kept along its foot (a Back
+ * button).  0: one display, nothing changed.
+ */
+static int battle_lower_grid(EidosUiCtx *c, EidosUiRect r[4], int foot)
+{
+    int W, H, m = 12, g = 12, tab = 8, tw, th, i;
+
+    if (!eidos_ui_lower_begin()) {
+        return 0;
+    }
+    W = c->canvas->w;
+    H = c->canvas->h - foot;
+    battle_box(c, 0, 0, W, c->canvas->h, 255);
+    tw = (W - 2 * m - g) / 2;
+    th = (H - 2 * m - g - 2 * tab) / 2;
+    for (i = 0; i < 4; i++) {
+        r[i].x = m + (i % 2) * (tw + g);
+        r[i].y = m + tab + (i / 2) * (th + g + tab);
+        r[i].w = tw;
+        r[i].h = th;
+    }
+    return 1;
+}
+
+/* The second display's Back (B) along its foot, `foot` high. */
+static void battle_lower_back(EidosUiCtx *c, int foot)
+{
+    int W = c->canvas->w, y = c->canvas->h - foot + 4, w = W / 3, x = W - 12 - w, h = foot - 12;
+    int st = hit(c, x, y, w, h);
+    const char *lab = ui_tr("Back");
+
+    ui_panel(c, x, y, w, h, UI_CUT_TL | UI_CUT_BR, 5, (st & EIDOS_UI_HOVER) ? UI_BODY2 : UI_WHITE, UI_EDGE, 255);
+    ui_text(c, x + (w - ui_text_w(lab, UI_FONT_LARGE) - 18) / 2, y + ui_text_y(h, UI_FONT_LARGE), lab,
+            UI_RAW(0x202020u), -1, UI_FONT_LARGE, 1);
+    ui_keycap(c, x + (w + ui_text_w(lab, UI_FONT_LARGE) - 18) / 2 + 6, y + (h - 13) / 2, "B");
+    if (st & EIDOS_UI_CLICK) {
+        eidos_ui_dual_note("battle: Back");
+        eidos_ui_press(BW_KEY_B, 2);
     }
 }
 
@@ -2498,7 +2545,7 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     u32 colors[4] = { UI_FIGHT, UI_BAGY, UI_MON, UI_RUN };
     char run_label[16];
     char prompt_buf[96];
-    int en[4];
+    int en[4], lower;
 
     if (!bt_read(&b) || b.in == NULL) {
         return;
@@ -2506,7 +2553,9 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 1;
     shell_layout(c, &b, &sh);
-    battle_begin(c, &sh, &l, UI_BATTLE_COMMANDS);
+    /* (two displays: the window's layout is the message's, the tiles below) */
+    lower = theme->battle_layout != NULL && eidos_ui_lower_available();
+    battle_begin(c, &sh, &l, lower ? UI_BATTLE_MESSAGE : UI_BATTLE_COMMANDS);
     chooser_corners(c, &b);
     keys_live(&b);
     cur = input_cursor(&b);
@@ -2521,6 +2570,7 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         en[i] = b.in[0x25A + i] != 0;
     }
 
+    lower = lower && battle_lower_grid(c, l.cmd, 0);
     /* hit regions first so the hover is known when drawing */
     for (i = 0; i < 4; i++) {
         int st = hit(c, l.cmd[i].x, l.cmd[i].y, l.cmd[i].w, l.cmd[i].h);
@@ -2563,6 +2613,9 @@ static void action_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             action_tile(c, r->x, r->y - (sel && en[i] ? 1 : 0), r->w, r->h, names[i], colors[i],
                         sel && en[i], en[i]);
         }
+    }
+    if (lower) {
+        eidos_ui_lower_end();
     }
     tap_service(bt_sig(&b, 1), in->frame);
     if (eidos_ui_right_click() && can_back) {
@@ -2650,6 +2703,7 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     u8 *poke;
     MoveV mv[4];
     char prompt_buf[96];
+    int split, lower;
 
     if (!bt_read(&b) || b.in == NULL) {
         return;
@@ -2670,12 +2724,15 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (!gptr_ok(poke)) {
         return;
     }
-    battle_begin(c, &sh, &l, UI_BATTLE_MOVES);
+    /* (a theme that lays the battle out and shows a move's facts itself) */
+    split = !rot && theme->battle_layout != NULL && theme->battle_move_info != NULL && eidos_ui_lower_available();
+    battle_begin(c, &sh, &l, split ? UI_BATTLE_MESSAGE : UI_BATTLE_MOVES);
     chooser_corners(c, &b);
     keys_live(&b);
     cur = input_cursor(&b);
     note_key_choice(&b, cur);
     struggle = rd32(b.in, 0x220) == 1;
+    lower = split && battle_lower_grid(c, l.move, LOWER_BACK_H);
     for (i = 0; i < 4; i++) {
         move_read(poke, i, &mv[i]);
     }
@@ -2694,6 +2751,10 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             theme->battle_move(c, l.move[2].x, l.move[2].y, sw, th, 0, ui_tr("Struggle"), 1, 1, 1, 1);
         } else {
             move_tile(c, l.move[2].x, l.move[2].y - 1, sw, th, 0, ui_tr("Struggle"), 1, 1, 1, 1);
+        }
+        if (lower) {
+            battle_lower_back(c, LOWER_BACK_H);
+            eidos_ui_lower_end();
         }
     } else {
         int en[4];
@@ -2765,6 +2826,10 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                           mv[i].maxpp, sel, mv[i].pp != 0 && en[i]);
             }
         }
+        if (lower) {
+            battle_lower_back(c, LOWER_BACK_H);
+            eidos_ui_lower_end();
+        }
         {
             int shown = hovered >= 0 ? hovered : (cur >= 0 && cur < 4 ? cur : 0);
 
@@ -2788,6 +2853,11 @@ static void move_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 mi.accuracy = mv[shown].accuracy;
                 mi.pp = mv[shown].pp;
                 mi.maxpp = mv[shown].maxpp;
+                if (lower) {
+                    /* the window's message tile holds the facts (the
+                     * theme's backdrop draws it under the moves only) */
+                    battle_box(c, l.msg.x, l.msg.y, l.msg.w, l.msg.h, 240);
+                }
                 theme->battle_move_info(c, &l, &mi);
             } else if (mv[shown].id != 0) {
                 char info[48];

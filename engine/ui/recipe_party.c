@@ -885,7 +885,8 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
 static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     PartyView v;
-    UiPartyLayout pl;
+    UiPartyLayout pl, plt, pll;
+    int split = 0, lower = 0, tmx = 0, tmy = 0, tmw = 0, tmh = 0;
     const UiThemeOps *theme = ui_theme_active();
     int mx, my, mw, mh;
     int i, rowh = 30, gap = 7, colw, x0, y0;
@@ -978,6 +979,35 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (theme->party_backdrop != NULL) {
         theme->party_backdrop(c, &pl, ui_tr("POK\xC3\x89MON"), entry ? ui_tr("ENTRY") : ui_tr("PARTY"), right);
     }
+    /* Two displays (ui.h): the plates, the prompt, the menu and the buttons
+     * on the second display, laid out by the theme for its size (the plates'
+     * columns over its width); the window keeps the detail, across its
+     * width.  A theme with a detail panel only. */
+    plt = pl;
+    split = theme->party_layout != NULL && theme->party_detail != NULL && pl.detail.w > 0 &&
+            eidos_ui_lower_available();
+    if (split && eidos_ui_lower_begin()) {
+        int W = c->canvas->w, H = c->canvas->h;
+
+        pll = pl;
+        pll.w = (W - 8) * 100 / 54;     /* (the theme's plates take 54 %: here the width) */
+        pll.h = H;
+        theme->party_layout(&pll);
+        pll.frame.x = pll.frame.y = 0;
+        pll.frame.w = W;
+        pll.frame.h = H;
+        if (theme->party_backdrop != NULL) {
+            theme->party_backdrop(c, &pll, ui_tr("POK\xC3\x89MON"), entry ? ui_tr("ENTRY") : ui_tr("PARTY"), right);
+        }
+        eidos_ui_lower_end();
+        /* the window: the detail from the header down, the whole width */
+        plt.detail.x = plt.slot[0].x;
+        plt.detail.w = plt.w - 2 * plt.slot[0].x;
+        plt.detail.h = plt.detail.y + plt.detail.h > plt.h ? plt.h - plt.detail.y : plt.detail.h;
+        tmx = mx; tmy = my; tmw = mw; tmh = mh;
+    } else {
+        split = 0;
+    }
 
     if (pl.column && phase_pick && !entry) {
         /* one column: up and down go through the party in order (the game's
@@ -1036,6 +1066,10 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
     g_party_hover = -1;
+    if (split && eidos_ui_lower_begin()) {
+        lower = 1;
+        pl = pll;
+    }
     for (i = 0; i < 6; i++) {
         int x = pl.slot[i].x, y = pl.slot[i].y;
         void *mon = plate_mon(&v, i);
@@ -1163,6 +1197,11 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
+    if (lower) {
+        eidos_ui_lower_end();
+        lower = 0;
+        pl = plt;
+    }
     if (pl.detail.w > 0 && theme->party_detail != NULL) {
         int at = g_party_hover >= 0 ? g_party_hover : v.selected;
 
@@ -1182,7 +1221,12 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
-    /* The message line and the menu. */
+    /* The message line and the menu (two displays: on the second). */
+    if (split && eidos_ui_lower_begin()) {
+        lower = 1;
+        pl = pll;
+        mx = pl.frame.x; my = pl.frame.y; mw = pl.frame.w; mh = pl.frame.h;
+    }
     {
         int bh = pl.msg.h;
         int msgw = pl.msg.w, menu_x = 0, menu_y = 0, menu_w = 0, menu_h = 0;
@@ -1398,6 +1442,12 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 }
             }
         }
+    }
+    if (lower) {
+        eidos_ui_lower_end();
+        lower = 0;
+        pl = plt;
+        mx = tmx; my = tmy; mw = tmw; mh = tmh;
     }
     if (msg_open && eidos_ui_right_click()) {
         eidos_ui_press(BW_KEY_A, 3);
