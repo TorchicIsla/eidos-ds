@@ -1644,7 +1644,7 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     int nx, species = (int)pv(s->mon, P_SPECIES), form = (int)pv(s->mon, P_FORM);
     const UiImage *img;
     int k, picx, picy, picw, ty, t1, t2, ry, column = 0;
-    int gender = gender_of(s->mon);
+    int gender = gender_of(s->mon), front = 0;
 
     {
         int fx = x, fy = y, fw = w, fh = h;
@@ -1657,6 +1657,12 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     }
     mon_nick(s->mon, nick, (int)sizeof nick);
     ty = ui_text_y(16, UI_FONT_LARGE);
+    if (column) {
+        /* the name and level on the band's checker: a dark plate under
+         * them, the band's teal along its foot */
+        ui_fill(c, x + 2, y + 1, w - 4, 19, 0x18181Cu, 230);
+        ui_fill(c, x + 2, y + 20, w - 4, 1, 0x18CDACu, 255);
+    }
     nx = ui_text(c, x + 6, y + 3 + ty, nick, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
     if (!s->egg) {
         char lv[16];
@@ -1672,6 +1678,7 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     img = ui_mon_icon((u16)species, (u8)form, (int)((in->frame / 24) & 1));
     if (w > 130 && !s->egg && ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon)) != NULL) {
         img = ui_mon_front((u16)species, (u8)form, mon_shiny(s->mon));     /* a wide card: its picture */
+        front = 1;
     }
     picw = w - 12;
     k = fit_scale(img != NULL ? img->w : 32, picw);
@@ -1712,7 +1719,11 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
         picx = x + (w - iw * k) / 2;
         picy += (room - ih * k) / 2 > 0 ? (room - ih * k) / 2 : 0;
         ui_ellipse(c, x + w / 2 - 30 * k / 2, picy + foot * k - 5, 30 * k, 10, 0x0A0A0Au, UI_NONE, 255);
-        if (img != NULL) {
+        if (img != NULL && front) {
+            /* the front in the game's idle loop, its feet on the shadow */
+            ui_mon_front_form_draw_at(c, (u16)species, (u8)form, mon_shiny(s->mon), in->frame, picx, picy,
+                                      iw * k, foot * k, k);
+        } else if (img != NULL) {
             ui_image(c, picx, picy, img, k);
         }
         ry = tags_y;

@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "theme_bw.h"
+#include "ui.h"
 #include "textbox.h"
 #include "ui_lang.h"
 
@@ -1380,11 +1381,13 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
     if (strcmp(app, "summary") == 0) {
         /* the DS's summary: light ruled paper, a dark band leaning across
          * its right, where the Pokemon stands */
-        int y;
+        int y, dark = eidos_ui_dual_ui;
 
-        ui_fill(c, 0, 0, w, h, R(0xD4D4D8u), 250);
+        /* Dual screen: the paper is Black's charcoal, ruled, and what
+         * stands on it takes the theme's dark tiles (no paper) */
+        ui_fill(c, 0, 0, w, h, R(dark ? 0x1E1E22u : 0xD4D4D8u), 250);
         for (y = 6; y < h; y += 8) {
-            ui_fill(c, 0, y, w, 1, R(0xC4C4CCu), 255);
+            ui_fill(c, 0, y, w, 1, R(dark ? 0x26262Cu : 0xC4C4CCu), 255);
         }
         /* the DS's grey band, slanted, a teal line along its edge */
         rx_slab(c, 0, h, (w * 62 / 100 + h / 4) * FP, (w * 62 / 100 - h / 4) * FP, (w + h) * FP, (w + h) * FP, 0, h,
@@ -1409,7 +1412,7 @@ static int harmonia_app_frame(EidosUiCtx *c, const char *app, EidosUiRect *frame
                 }
             }
         }
-        rx_paper(1);
+        rx_paper(!dark);
         frame->x = -4;
         frame->y = -1;
         frame->w = w + 8;
