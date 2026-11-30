@@ -2378,6 +2378,73 @@ static void forget_view(EidosUiCtx *c, const SummaryView *s, int mx, int my, int
  * entries and, on the ribbon page, Pokemon without ribbons); the screen's
  * own up and down handle it, so the recipe only presses the keys. */
 
+/* Two displays (ui.h): the summary's ground on the second display (the
+ * theme's frame over all of it), its content rectangle in r. */
+static void summary_lower_ground(EidosUiCtx *c, EidosUiRect *r)
+{
+    EidosUiRect fr;
+
+    fr.x = 0;
+    fr.y = 0;
+    fr.w = c->canvas->w;
+    fr.h = c->canvas->h;
+    if (ui_theme_active()->app_frame == NULL || !ui_theme_active()->app_frame(c, "summary", &fr)) {
+        draw_modal(c, fr.x, fr.y, fr.w, fr.h);
+    }
+    *r = fr;
+}
+
+#define SUM_NAV_H 40
+
+/* ... and its buttons along the foot: the pages the game offers, the
+ * Pokemon before and after, Back: the same taps as the window's. */
+static void summary_nav(EidosUiCtx *c, const SummaryView *s, int one_screen)
+{
+    static const char *const names_n[3] = { "INFO", "SKILLS", "RIBBONS" };
+    static const int tap_x[3] = { 20, 60, 100 };
+    const char *lab[6], *key[6];
+    int tapx[6], tapy[6], cur[6], n = 0, t, W = c->canvas->w, y = c->canvas->h - SUM_NAV_H, bw, x;
+    int live = s->seq == 4 && s->input_enabled;
+
+    for (t = 0; t < 3; t++) {
+        if ((t == 1 && (s->egg || one_screen)) || (t == 2 && (s->egg || !s->has_ribbon))) {
+            continue;
+        }
+        lab[n] = ui_tr(names_n[t]); key[n] = t == 0 ? "" : ""; tapx[n] = tap_x[t]; tapy[n] = 180; cur[n] = t == s->page;
+        n++;
+    }
+    if (n == 1) {
+        n = 0;                          /* one page: no tabs */
+    }
+    if (s->max > 1) {
+        lab[n] = "\xE2\x86\x91"; key[n] = ""; tapx[n] = 156; tapy[n] = 180; cur[n] = 0; n++;
+        lab[n] = "\xE2\x86\x93"; key[n] = ""; tapx[n] = 180; tapy[n] = 180; cur[n] = 0; n++;
+    }
+    lab[n] = ui_tr("Back"); key[n] = "B"; tapx[n] = 244; tapy[n] = 180; cur[n] = 0; n++;
+    bw = (W - 16 - (n - 1) * 6) / n;
+    x = 8;
+    for (t = 0; t < n; t++) {
+        EidosUiRect r;
+        int hit, tw;
+
+        r.x = x; r.y = y + 4; r.w = bw; r.h = SUM_NAV_H - 10;
+        hit = eidos_ui_hit(r);
+        ui_panel(c, r.x, r.y, r.w, r.h, UI_CUT_TL | UI_CUT_BR, 5, cur[t] ? UI_NAVY2 : UI_BODY2,
+                 cur[t] ? UI_SKY : UI_EDGE, 255);
+        tw = ui_text_w(lab[t], UI_FONT_LARGE) + (key[t][0] != '\0' ? 18 : 0);
+        ui_text(c, r.x + (r.w - tw) / 2, r.y + ui_text_y(r.h, UI_FONT_LARGE), lab[t], UI_WHITE, UI_EDGE,
+                UI_FONT_LARGE, 1);
+        if (key[t][0] != '\0') {
+            ui_keycap(c, r.x + (r.w + tw) / 2 - 12, r.y + (r.h - 13) / 2, key[t]);
+        }
+        if ((hit & EIDOS_UI_CLICK) && live && !cur[t]) {
+            eidos_ui_dual_note("summary: %s", lab[t]);
+            eidos_ui_tap(tapx[t], tapy[t], 3);
+        }
+        x += bw + 6;
+    }
+}
+
 static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     SummaryView s;
@@ -2388,7 +2455,7 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         "L R", "Page", "\xE2\x86\x91\xE2\x86\x93", "Pok\xC3\xA9mon", "B", "Back"
     };
     static const u32 keys_n[] = { BW_KEY_RIGHT, BW_KEY_DOWN, BW_KEY_B };
-    int back = 0;
+    int back = 0, split;
 
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 1;
@@ -2471,7 +2538,21 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
         snprintf(right, sizeof right, "%d/%d", s.pos + 1, s.max);
     }
     ui_header(c, mx + 4, my + 4, mw - 8, ui_tr("SUMMARY"), sub, "", UI_SKY);
+    /* Two displays (ui.h), a theme's wide frame: what is touched below (the
+     * moves, the pages, the Pokemon, Back; forgetting a move), what is read
+     * in the window. */
+    split = wide_frame && !one_screen && eidos_ui_lower_available();
     if (s.mode == 2) {
+        if (split && eidos_ui_lower_begin()) {
+            EidosUiRect fr;
+
+            summary_lower_ground(c, &fr);
+            forget_view(c, &s, fr.x, fr.y, fr.w, fr.h, in->frame);
+            eidos_ui_lower_end();
+            /* the window: the Pokemon learning, its card across the frame */
+            draw_card(c, &s, mx + 8, my + 4 + 22 + 3, mw - 16, mh - 4 - 22 - 3 - 6, in);
+            return;
+        }
         forget_view(c, &s, mx, my, mw, mh, in->frame);
         return;
     }
@@ -2563,6 +2644,17 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
             draw_one_screen(c, &s, px, cy, pw, ch, in);
         } else if (s.page == 0) {
             draw_info_page(c, &s, px, cy, pw, ch);
+        } else if (s.page == 1 && split) {
+            /* the stats and the ability across the window; the moves below */
+            int yy = draw_stats(c, &s, px, cy, pw, 17);
+            EidosUiRect fr;
+
+            draw_ability(c, &s, px, yy, pw, cy + ch - yy);
+            if (eidos_ui_lower_begin()) {
+                summary_lower_ground(c, &fr);
+                draw_moves(c, &s, fr.x + 8, fr.y + 8, fr.w - 16, fr.h - 16 - SUM_NAV_H, 19, in);
+                eidos_ui_lower_end();
+            }
         } else if (s.page == 1) {
             draw_skills_page(c, &s, px, cy, pw, ch, in);
         } else if (s.page == 2) {
@@ -2578,6 +2670,15 @@ static void summary_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     }
     if (back && s.seq == 4) {
         eidos_ui_tap(244, 180, 3);
+    }
+    if (split && eidos_ui_lower_begin()) {
+        if (s.page != 1) {
+            EidosUiRect fr;
+
+            summary_lower_ground(c, &fr);
+        }
+        summary_nav(c, &s, one_screen);
+        eidos_ui_lower_end();
     }
     if (tabs_row) {
         draw_hints(c, hints_n, keys_n, 3);

@@ -1100,9 +1100,9 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     int browse_input;
     char title[48];
     u32 now = in->frame;
-    UiBagLayout bl;
+    UiBagLayout bl, bll, *pk = &bl;
     const UiThemeOps *theme = ui_theme_active();
-    int themed = theme->bag_layout != NULL, list_y;
+    int themed = theme->bag_layout != NULL, list_y, split = 0, lower = 0;
 
     view->mode = EIDOS_VIEW_WORLD;
     view->zoom = 1.0f;
@@ -1231,30 +1231,69 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     list_x = tabs_x + tabs_w + 6;
     list_w = det_x - 6 - list_x;
     rowh = iclamp((body_h - (ROWS - 1) * 2) / ROWS, 24, 30);
+    /* Two displays (ui.h), a theme's bag: the pockets and the list (and the
+     * action list over it) on the second display, over its width; the
+     * window keeps the item's details, across its own. */
+    split = themed && !v.other && eidos_ui_lower_available();
+    if (split && eidos_ui_lower_begin()) {
+        int W = c->canvas->w, H = c->canvas->h, m = 8, bar = 26, top = 32, foot, pw;
+
+        bll = bl;
+        bll.w = W;
+        bll.h = H;
+        bll.frame.x = bll.frame.y = 0;
+        bll.frame.w = W;
+        bll.frame.h = H;
+        foot = H - bar - 6;
+        bll.list.x = m + 4;
+        bll.list.y = top + 2;
+        bll.list.w = W - 2 * m - 4;
+        bll.list.h = foot - bll.list.y;
+        bll.rowh = iclamp((bll.list.h - (ROWS - 1) * 2) / ROWS, 22, 40);
+        pw = (W - 2 * m) / POCKETS;
+        for (i = 0; i < POCKETS; i++) {
+            bll.pocket[i].x = m + i * pw;
+            bll.pocket[i].y = H - bar + 3;
+            bll.pocket[i].w = pw - 4;
+            bll.pocket[i].h = bar - 6;
+        }
+        eidos_ui_lower_end();
+        /* the window: the details from the header to the pockets' bar */
+        bl.detail.w = bl.w - 2 * bl.detail.x;
+        pk = &bll;
+    } else {
+        split = 0;
+    }
     if (themed) {
-        list_x = bl.list.x;
-        list_w = bl.list.w;
-        body_y = bl.list.y;
-        rowh = bl.rowh;
+        list_x = split ? bll.list.x : bl.list.x;
+        list_w = split ? bll.list.w : bl.list.w;
+        body_y = split ? bll.list.y : bl.list.y;
+        rowh = split ? bll.rowh : bl.rowh;
         det_x = bl.detail.x;
         det_w = bl.detail.w;
     }
     list_y = body_y;
 
     /* ---- the pockets ------------------------------------------------ */
+    if (split && eidos_ui_lower_begin()) {
+        lower = 1;
+        if (theme->bag_backdrop != NULL) {
+            theme->bag_backdrop(c, &bll, title);
+        }
+    }
     {
         int th = iclamp((body_h - 4 * 4) / POCKETS, 18, 26);
 
         for (i = 0; i < POCKETS; i++) {
             int ty = body_y + i * (th + 4);
-            int st = eidos_ui_hit(themed ? bl.pocket[i] : rect(tabs_x, ty, tabs_w, th));
+            int st = eidos_ui_hit(themed ? pk->pocket[i] : rect(tabs_x, ty, tabs_w, th));
             int sel = i == v.pocket;
             int n = (int)MYITEM_SAVEDATA_CountUsedSlotsInPocket(rdp(work, W_BAG), (u32)i);
             const char *nm = pocket_name(&v, i);
 
             if (themed) {
                 if (theme->bag_pocket != NULL) {
-                    theme->bag_pocket(c, &bl.pocket[i], i, nm, n, sel, (st & EIDOS_UI_HOVER) != 0);
+                    theme->bag_pocket(c, &pk->pocket[i], i, nm, n, sel, (st & EIDOS_UI_HOVER) != 0);
                 }
                 if ((st & EIDOS_UI_CLICK) && browse_input && !sel) {
                     tap_ds(k_tab_tap[i][0], k_tab_tap[i][1]);
@@ -1371,6 +1410,11 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
     }
 
+    if (lower) {
+        eidos_ui_lower_end();
+        lower = 0;
+    }
+
     /* the wheel: one cursor step every few frames */
     if (g_wheel_pending != 0 && now >= g_wheel_next && browse_input && !v.popup) {
         press_key(g_wheel_pending > 0 ? BW_KEY_UP : BW_KEY_DOWN);
@@ -1435,7 +1479,12 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 
     /* ---- the action list or the game's own screen ------------------- */
     if (v.popup) {
+        lower = split && eidos_ui_lower_begin();
         draw_popup(c, &v, list_x, list_y, list_w, ROWS * (rowh + 2), rowh);
+        if (lower) {
+            eidos_ui_lower_end();
+            lower = 0;
+        }
     }
     if (v.dialog) {
         draw_dialog(c, &v, mx, my, mw, mh);
