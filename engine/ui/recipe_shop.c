@@ -763,6 +763,7 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     int cw = c->canvas->w, ch = c->canvas->h;
     int hints_y = ch - ui_bar_h(c), mx, my, mw, mh, pad = 8, hdr = 22;
     int list_x, list_w, det_x, det_w, body_y, body_h, rowh, rows, total, i, sb, rw;
+    int top_y, top_h, lower = 0;
     int hover_item = 0, sel_item = 0, hover_row = -1;
     int browse;
     u32 now = in->frame;
@@ -857,6 +858,33 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     g_top = iclamp(g_top, 0, imax(0, total - rows));
     sb = total > rows ? 8 : 0;
     rw = list_w - sb;
+    /* Two displays (ui.h): the list on the second display, over its width;
+     * the window keeps the money and the item's details, across it. */
+    top_y = body_y;
+    top_h = body_h;
+    if (eidos_ui_lower_available() && eidos_ui_lower_begin()) {
+        int lmx = 0, lmy = 0, lmw = c->canvas->w, lmh = c->canvas->h;
+
+        lower = 1;
+        if (!ui_app_window(c, "shop", &lmx, &lmy, &lmw, &lmh)) {
+            ui_panel(c, lmx, lmy, lmw, lmh, UI_CUT_TL | UI_CUT_BR, 10, MODAL_FILL, EDGE_BLUE, 255);
+        }
+        list_x = lmx + pad;
+        list_w = lmw - 2 * pad;
+        body_y = lmy + 8;
+        body_h = lmh - 16;
+        rows = imax(1, imin(total, (body_h + 2) / (24 + 2)));
+        rows = imin(rows, 7);
+        rowh = iclamp((body_h - (rows - 1) * 2) / rows, 22, 40);
+        if (s.cursor < g_top) {
+            g_top = s.cursor;
+        } else if (s.cursor >= g_top + rows) {
+            g_top = s.cursor - rows + 1;
+        }
+        g_top = iclamp(g_top, 0, imax(0, total - rows));
+        sb = total > rows ? 8 : 0;
+        rw = list_w - sb;
+    }
 
     for (i = 0; i < rows; i++) {
         int idx = g_top + i, ry = body_y + i * (rowh + 2);
@@ -912,6 +940,14 @@ static void run_shop(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     }
     walk_list(&s, now);
     walk_yesno(&s, now);
+    if (lower) {
+        eidos_ui_lower_end();
+        lower = 0;
+        body_y = top_y;
+        body_h = top_h;
+        det_x = mx + pad;
+        det_w = mw - 2 * pad;
+    }
 
     /* ---- the details ------------------------------------------------ */
     {
