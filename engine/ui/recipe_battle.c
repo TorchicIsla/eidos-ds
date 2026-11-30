@@ -3884,6 +3884,9 @@ static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFr
     eidos_ui_lower_end();
     view->mode = EIDOS_VIEW_WORLD;
     view->blur = 0;                 /* the fight in the window, clear       */
+    view->hide_2d = 1;              /* ... without the game's own plates and
+                                       message window (the shell draws them;
+                                       both showed, doubled, in the Bag)   */
     if (bt_read(&b)) {
         shell_layout(c, &b, &sh);
         battle_begin(c, &sh, &l, UI_BATTLE_MESSAGE);
