@@ -305,7 +305,7 @@ extern int eidos_ui_dual_display;
  * screen (or the card) otherwise; while it is shown the finger is the
  * interface's, not the DS stylus.
  */
-#define UI_LOWER_BAR 34     /* the button bar along the lower canvas's foot */
+#define UI_LOWER_BAR 30     /* the button bar along the lower canvas's foot */
 int  eidos_ui_lower_available(void);
 int  eidos_ui_lower_begin(void);
 void eidos_ui_lower_end(void);

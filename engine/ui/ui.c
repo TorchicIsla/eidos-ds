@@ -4374,8 +4374,10 @@ static void lower_frame_start(const EidosUiFrame *in)
             }
         }
     }
-    p->hover_off = !p->down;            /* a finger: lit only while it is down */
-    p->mouse_live = 1;
+    /* a finger, not a pointer that hovers: the screens keep their keys'
+     * look (the chosen row lit, eidos_ui_keys_lit) and a tap is a click */
+    p->hover_off = 1;
+    p->mouse_live = 0;
 }
 
 int eidos_ui_lower_begin(void)

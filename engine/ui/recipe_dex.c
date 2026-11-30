@@ -733,7 +733,29 @@ static void dex_row(EidosUiCtx *c, int x, int y, int w, int h, int number, int s
     num3(s, number);
     ui_text(c, x + 22, y + ty, s, selected ? UI_PINK : UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
     if (state != 0 && (ic = ui_mon_icon((u16)species, 0, 0)) != NULL) {
-        ui_image(c, x + 46, y + (h - ic->h) / 2, ic, 1);
+        int iy = y + (h - ic->h) / 2;
+
+        if (eidos_ui_on_lower()) {
+            /* the second display's taller rows: the Pokemon (low in its
+             * 32 x 32 cell) centred on the row, not the cell */
+            int top = -1, bot = -1, yy, xx;
+
+            for (yy = 0; yy < ic->h; yy++) {
+                for (xx = 0; xx < ic->w; xx++) {
+                    if (ic->rgba[((size_t)yy * (size_t)ic->w + (size_t)xx) * 4 + 3] != 0) {
+                        if (top < 0) {
+                            top = yy;
+                        }
+                        bot = yy;
+                        break;
+                    }
+                }
+            }
+            if (top >= 0) {
+                iy = y + (h - (bot - top + 1)) / 2 - top;
+            }
+        }
+        ui_image(c, x + 46, iy, ic, 1);
     }
     if (state != 0 && msg_get(MSG_NAME, (u32)species, name, sizeof(name)) > 0) {
         ui_text(c, x + 82, y + ty, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
@@ -1377,6 +1399,7 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     int state = g_reg ? 2 : dex_state(v, v->species), nv, nh = 0, i;
     int x = L->s2.x + 3, w = L->s2.w - 6, y0 = L->s2.y + 3, y1 = L->s2.y + L->s2.h - 3;
     int rowh, yrow, tw, th, ymap, infoh, cryw, cell, have_text, font = UI_FONT_MEDIUM, lh = 14;
+    int crx, cry, crw, crh, fmx, fmy, fmw, fmh, side;
     DexHint hints[7];
     u32 edge = 0;
     DexLayout top = *L;
@@ -1463,6 +1486,48 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         }
     }
     ymap = yrow - 4 - (th + SECT_HEAD + 3);
+    crx = x; cry = yrow; crw = 0; crh = rowh;
+    fmx = 0; fmy = yrow; fmw = 0; fmh = rowh;
+    side = 0;
+    if (lower && !g_reg && w - MAP_SW - 6 >= 2 * cell + 10) {
+        /* the second display: the map at the DS's own size (its words
+         * stay sharp), CRY over FORMS in a column beside it, the text above
+         * in the room left (in the small letters if it needs them; the map
+         * shrinks only for a text that would not fit even so) */
+        int sec = MAP_SH + SECT_HEAD + 3, room = y1 - sec - 4 - y0, need;
+        WrapFit o;
+
+        memset(&o, 0, sizeof o);
+        o.lh = 14;
+        o.font = UI_FONT_MEDIUM;
+        font = UI_FONT_MEDIUM;
+        lh = 14;
+        need = SECT_HEAD + 6 + (have_text ? ui_wrap(text, w - 12, UI_FONT_MEDIUM, wrap_fit, &o) : 1) * 14;
+        if (need > room) {
+            font = UI_FONT_SMALL;
+            lh = 11;
+            need = SECT_HEAD + 6 + (have_text ? ui_wrap(text, w - 12, UI_FONT_SMALL, wrap_fit, &o) : 1) * 11;
+        }
+        if (need <= room) {
+            side = 1;
+            tw = MAP_SW;
+            th = MAP_SH;
+            ymap = y1 - sec;
+            crx = x + MAP_SW + 8;
+            crw = x + w - crx;
+            cry = ymap;
+            crh = (sec - 4) / 2;
+            fmx = crx;
+            fmw = crw;
+            fmy = cry + crh + 4;
+            fmh = sec - crh - 4;
+        }
+    }
+    if (!side) {
+        crw = cryw = iclamp(w * 28 / 100, 44, 70);
+        fmx = x + crw + 4;
+        fmw = w - crw - 4;
+    }
     if (g_reg) {
         /* no map: the text has the map's room too, in the large letters */
         ymap = yrow;
@@ -1488,10 +1553,10 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     }
 
     if (!g_reg) {
-        dex_sect(c, "dex-sect-area", ui_tr("AREA"), x, ymap, w, th + SECT_HEAD + 3);
+        dex_sect(c, "dex-sect-area", ui_tr("AREA"), x, ymap, side ? MAP_SW + 4 : w, th + SECT_HEAD + 3);
     }
     if (!g_reg) {
-        int mx = x + (w - tw) / 2, my = ymap + SECT_HEAD + 1, px, py, pressed, released;
+        int mx = side ? x + 2 : x + (w - tw) / 2, my = ymap + SECT_HEAD + 1, px, py, pressed, released;
 
         if (v->page == 2 && in->screen_rgba[1] != NULL && tw >= 8 && th >= 8) {
             ui_image(c, mx, my, map_scaled(in->screen_rgba[1], tw, th), 1);
@@ -1503,13 +1568,12 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         }
     }
 
-    cryw = iclamp(w * 28 / 100, 44, 70);
-    dex_sect(c, "dex-sect-cry", ui_tr("CRY"), x, yrow, cryw, rowh);
+    dex_sect(c, "dex-sect-cry", ui_tr("CRY"), crx, cry, crw, crh);
     {
-        EidosUiRect r = { x, yrow, cryw, rowh };
+        EidosUiRect r = { crx, cry, crw, crh };
         int hit = eidos_ui_hit(r);
         int playing = g_cry_played && in->frame - g_cry_at < 45u;
-        int sx = x + cryw / 2 - 10, sy = yrow + SECT_HEAD + (rowh - SECT_HEAD) / 2 - 7;
+        int sx = crx + crw / 2 - 10, sy = cry + SECT_HEAD + (crh - SECT_HEAD) / 2 - 7;
         u32 col = UI_RAW(0xFFFFFFu);
 
         if ((hit & EIDOS_UI_CLICK) || (edge & BW_KEY_Y)) {
@@ -1538,9 +1602,9 @@ static void run_entry_dev(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     }
 
     {
-        int fx = x + cryw + 4, fw = w - cryw - 4, nvis, first, cy0 = yrow + SECT_HEAD + 1;
+        int fx = fmx, fw = fmw, nvis, first, cy0 = fmy + SECT_HEAD + 1;
 
-        dex_sect(c, "dex-sect-form", ui_tr("FORMS"), fx, yrow, fw, rowh);
+        dex_sect(c, "dex-sect-form", ui_tr("FORMS"), fx, fmy, fw, fmh);
         nvis = imax(1, (fw - 6) / (cell + 2));
         first = iclamp(g_view - nvis / 2, 0, imax(0, nv - nvis));
         for (i = 0; i < nvis && first + i < nv; i++) {

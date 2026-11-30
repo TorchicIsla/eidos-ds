@@ -321,9 +321,9 @@ void rx_dex_geom(const EidosUiCtx *c, int open, RxDex *g)
         g->x0 = 2;
         g->sw = W - 30;
         g->s2.x = 16;
-        g->s2.y = g->top + 12 + 3;
+        g->s2.y = g->top + 8;
         g->s2.w = g->sw;
-        g->s2.h = g->hh - 24 - 6;
+        g->s2.h = g->hh - 16;
         g->s1 = g->s2;
         g->l_end = g->s2.x + g->sw + 12;
         g->u_end = g->l_end;
