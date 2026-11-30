@@ -1079,6 +1079,19 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         col_rect.h = y1 - y0 + 12;
     }
 
+    if (lower) {
+        /* the second display's ground: the dark tiles' charcoal on a faint
+         * grid (the field stays in the window, not under the menu) */
+        int gx, gy;
+
+        ui_fill(c, 0, 0, cw, ch, UI_RAW(0x141418u), 255);
+        for (gy = 7; gy < ch; gy += 16) {
+            ui_fill(c, 0, gy, cw, 1, UI_RAW(0x1E2430u), 255);
+        }
+        for (gx = 7; gx < cw; gx += 16) {
+            ui_fill(c, gx, 0, 1, ch, UI_RAW(0x1E2430u), 255);
+        }
+    }
     if (theme->field_menu_backdrop != NULL) {
         theme->field_menu_backdrop(c, &fl);
     }

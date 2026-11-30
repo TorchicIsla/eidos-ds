@@ -1660,8 +1660,8 @@ static void draw_card(EidosUiCtx *c, const SummaryView *s, int x, int y, int w, 
     if (column) {
         /* the name and level on the band's checker: a dark plate under
          * them, the band's teal along its foot */
-        ui_fill(c, x + 2, y + 1, w - 4, 19, 0x18181Cu, 230);
-        ui_fill(c, x + 2, y + 20, w - 4, 1, 0x18CDACu, 255);
+        ui_fill(c, x + 2, y + 1, w - 4, 19, UI_RAW(0x18181Cu), 230);
+        ui_fill(c, x + 2, y + 20, w - 4, 1, UI_RAW(0x18CDACu), 255);
     }
     nx = ui_text(c, x + 6, y + 3 + ty, nick, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
     if (!s->egg) {

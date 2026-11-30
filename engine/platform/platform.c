@@ -116,6 +116,7 @@ struct EidosPlatform {
     u8 *lower_last;                 /* the canvas last uploaded              */
     size_t lower_last_n;
     u64 lower_seen_ms;              /* when the lower canvas was last shown  */
+    u64 bare_since_ms;              /* since when a covered scene has had none */
     int lm_down, lm_x, lm_y;
     int dbg_on;
     int dbg_taps;
@@ -1793,14 +1794,20 @@ static void render(EidosPlatform *p)
                     /* the interface's own canvas for the second display */
                     lower_upload(p, lc, &cover);
                     p->lower_seen_ms = SDL_GetTicks();
+                    p->bare_since_ms = 0;
                     mode = 2;
                     eidos_ui_set_debug_text(dual_debug_text(p, mode, w2, h2));
                     eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r,
                                            p->lower_ok ? &cover : NULL);
                     return;
                 }
+                u64 now = SDL_GetTicks();
+
+                if (!covered || p->bare_since_ms == 0) {
+                    p->bare_since_ms = covered ? now : 0;
+                }
                 if (covered && p->dual_ui && p->lower_ok && !p->dual_cover_ok
-                    && SDL_GetTicks() - p->lower_seen_ms < 1200u) {
+                    && now - p->lower_seen_ms < 250u) {
                     /* between two screens of the interface (the menu into
                      * the Pokedex, a page turning): the last lower picture
                      * stays up rather than the card flashing in between */
@@ -1811,6 +1818,11 @@ static void render(EidosPlatform *p)
                     eidos_ui_set_debug_text(dual_debug_text(p, 3, w2, h2));
                     eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r, &cover);
                     return;
+                }
+                if (covered && p->dual_ui && now - p->bare_since_ms < 700u) {
+                    /* a moment between screens (a menu closing onto the
+                     * field): the DS's own lower screen, not the card */
+                    covered = 0;
                 }
                 if (covered && !p->dual_cover_ok) {
                     dual_cover(p);
