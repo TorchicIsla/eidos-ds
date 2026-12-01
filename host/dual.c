@@ -51,6 +51,7 @@ static int g_gen = -1;
 static int g_geom_w, g_geom_h;      /* the window's buffers' size, set       */
 static GLuint g_pbo[2];             /* this frame's readback, last frame's   */
 static int g_pbo_w, g_pbo_h, g_pbo_i, g_pbo_full;
+static GLsync g_fence[2];           /* each readback's end, or 0             */
 
 /* The game thread: the window follows the Surface the UI thread gave. */
 static void follow(void)
@@ -112,6 +113,18 @@ u32 w2c_eidos_dual_size(struct w2c_eidos *e, u32 pw, u32 ph)
     return on && w > 0 && h > 0;
 }
 
+/* Is that buffer's readback done?  Asked without waiting. */
+static int ready(int i)
+{
+    GLenum r;
+
+    if (g_fence[i] == 0) {
+        return 1;
+    }
+    r = glClientWaitSync(g_fence[i], GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+    return r == GL_ALREADY_SIGNALED || r == GL_CONDITION_SATISFIED || r == GL_WAIT_FAILED;
+}
+
 /* The mapped picture into the window: GL's rows run bottom-up. */
 static void copy_out(const unsigned char *px, int w, int h)
 {
@@ -141,7 +154,7 @@ void w2c_eidos_dual_post(struct w2c_eidos *e, u32 fbo, u32 uw, u32 uh)
         return;
     }
     if (g_geom_w != w || g_geom_h != h) {
-        ANativeWindow_setBuffersGeometry(g_window, w, h, WINDOW_FORMAT_RGBA_8888);
+        ANativeWindow_setBuffersGeometry(g_window, w, h, WINDOW_FORMAT_RGBX_8888);
         g_geom_w = w;
         g_geom_h = h;
     }
@@ -150,6 +163,7 @@ void w2c_eidos_dual_post(struct w2c_eidos *e, u32 fbo, u32 uw, u32 uh)
         g_pbo[0] = g_pbo[1] = 0;
         g_pbo_w = g_pbo_h = 0;
         g_pbo_full = 0;
+        g_fence[0] = g_fence[1] = 0;    /* gone with the context too      */
     }
     if (g_pbo_w != w || g_pbo_h != h) {
         if (g_pbo[0] == 0) {
@@ -168,8 +182,14 @@ void w2c_eidos_dual_post(struct w2c_eidos *e, u32 fbo, u32 uw, u32 uh)
     glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[g_pbo_i]);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
-    if (g_pbo_full) {
-        /* last frame's: its readback is done by now */
+    if (g_fence[g_pbo_i] != 0) {
+        glDeleteSync(g_fence[g_pbo_i]);
+    }
+    g_fence[g_pbo_i] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (g_pbo_full && !ready(g_pbo_i ^ 1)) {
+        /* last frame's readback is still running: the second display
+         * keeps the picture it has rather than the game waiting on it */
+    } else if (g_pbo_full) {
         const void *px;
 
         glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[g_pbo_i ^ 1]);

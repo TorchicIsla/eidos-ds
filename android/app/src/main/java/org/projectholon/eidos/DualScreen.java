@@ -183,7 +183,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
             getDisplay().getRealSize(size);
             laidOut.set(size.x, size.y);
             root.setBackgroundColor(Color.BLACK);
-            view.getHolder().setFormat(PixelFormat.RGBA_8888);
+            /* opaque: the display controller scans it out as it is, with
+             * nothing to blend against the window's black behind it */
+            view.getHolder().setFormat(PixelFormat.RGBX_8888);
             view.getHolder().addCallback(this);
             view.setOnTouchListener(this::touch);
             root.addView(view, fit(size));
@@ -257,16 +259,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
             return true;
         }
 
+        /* No frame-rate vote of its own: the game's surface already asks
+         * for 60 (EidosActivity), and a second vote from another display
+         * only gives the system another reason to change modes. */
         @Override
         public void surfaceCreated(SurfaceHolder holder) {
-            if (Build.VERSION.SDK_INT >= 30) {
-                /* as the game's own surface (EidosActivity): 60 a second */
-                try {
-                    holder.getSurface().setFrameRate(60.0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
-                } catch (IllegalArgumentException | IllegalStateException e) {
-                    Log.w(TAG, "dual screen: no frame rate", e);
-                }
-            }
         }
 
         @Override
