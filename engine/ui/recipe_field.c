@@ -825,7 +825,13 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
          * passing through the menu for a few frames.  The app's last
          * picture stands that long, so the menu does not flash in between;
          * a menu the player came back to shows after. */
-        if (in->frame - g_menu_back_frame < MENU_BACK_HOLD) {
+        /* (Dual screen: the menu is all on the second display, and the
+         * window already shows the world; a menu that is up and waiting
+         * shows at once, or the bottom lags the top by the hold, showing
+         * the app's last picture or the card) */
+        if (in->frame - g_menu_back_frame < MENU_BACK_HOLD &&
+            !(ready && eidos_ui_dual_ui && ui_theme_active()->field_menu_layout != NULL &&
+              eidos_ui_lower_available())) {
             eidos_ui_hold_canvas();
             return;
         }
