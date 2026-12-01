@@ -2193,7 +2193,12 @@ void eidos_gl_present_dual(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[
         } else {
             draw_frame(g, out2_w, out2_h, dst2);
         }
-        eidos_dual_post(g_dual.fbo, out2_w, out2_h);
+        {
+            unsigned long long t_dual = eidos_prof_begin();
+
+            eidos_dual_post(g_dual.fbo, out2_w, out2_h);
+            eidos_prof_end(EIDOS_PROF_DUAL, t_dual);
+        }
         g->glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
     eidos_gl_present_panel(g, out_w, out_h, dst, NULL);

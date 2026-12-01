@@ -3119,6 +3119,7 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
     const EidosUiCanvas *lc = eidos_ui_lower_canvas();
     u64 now = SDL_GetTicks();
     static const char *const modes[4] = { "DS screen", "card", "interface", "held" };
+    float avg[EIDOS_PROF_COUNT], wall = 0.f;
 
     if (env < 0) {
         const char *e = getenv("EIDOS_DUAL_DEBUG");
@@ -3141,18 +3142,28 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
     if (!p->dbg_on) {
         return NULL;
     }
+    /* the overlay's timings: the frame profiler on (a line a second) */
+    if (!eidos_prof_on) {
+        eidos_prof_enable(60);
+    }
+    eidos_prof_last(avg, &wall);
     snprintf(p->dbg_text, sizeof p->dbg_text,
              "DUAL DEBUG (3 taps top-left: off)\n"
              "scene %s  fps %u.%u\n"
              "second %dx%d  lower: %s\n"
              "canvas %dx%d k%d  gen %u\n"
              "finger %d,%d %s  stylus %s\n"
-             "layout %d  swap %d  dual_ui %s",
+             "layout %d  swap %d  dual_ui %s\n"
+             "ms %.1f: game %.1f step %.1f ui %.1f 3d %.1f\n"
+             "  glread %.1f present %.1f dual %.1f wait %.1f",
              eidos_ui_scene_name(), (unsigned)(p->dbg_fps10 / 10), (unsigned)(p->dbg_fps10 % 10),
              w2, h2, modes[mode < 0 || mode > 2 ? 0 : mode],
              lc != NULL ? lc->w : 0, lc != NULL ? lc->h : 0, lc != NULL ? lc->k : 0, lc != NULL ? (unsigned)lc->generation : 0u,
              p->lm_x, p->lm_y, p->lm_down ? "down" : "up", p->touch_down ? "down" : "up",
-             (int)p->layout, p->swap, eidos_ui_lower_available() ? "on" : "off");
+             (int)p->layout, p->swap, eidos_ui_lower_available() ? "on" : "off",
+             (double)wall, (double)avg[EIDOS_PROF_GAME], (double)avg[EIDOS_PROF_STEP], (double)avg[EIDOS_PROF_UI],
+             (double)avg[EIDOS_PROF_G3D], (double)avg[EIDOS_PROF_GLREAD], (double)avg[EIDOS_PROF_PRESENT],
+             (double)avg[EIDOS_PROF_DUAL], (double)avg[EIDOS_PROF_WAIT]);
     return p->dbg_text;
 }
 

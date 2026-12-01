@@ -32,6 +32,8 @@ enum {
     EIDOS_PROF_UNPREM,    /* un-premultiply and flip after the read     */
     EIDOS_PROF_UI,        /* the one-screen interface's frame           */
     EIDOS_PROF_GAME,      /* the game's own threads, between two frames */
+    EIDOS_PROF_DUAL,      /* the second display's picture: draw, read back,
+                             copy out (inside present)                     */
     EIDOS_PROF_COUNT
 };
 
@@ -42,6 +44,9 @@ unsigned long long eidos_prof_begin(void);
 void eidos_prof_end(int phase, unsigned long long t0);
 /* End of a frame: counts it and prints a line when the window is full.   */
 void eidos_prof_frame(unsigned long long frame_no);
+/* The last full window's average milliseconds of each phase (avg[phase]),
+ * and of the whole frame (*wall); 0 before the first window ends. */
+void eidos_prof_last(float avg[EIDOS_PROF_COUNT], float *wall);
 
 /*
  * The benchmark (--bench FILE): every frame after the first `skip` is

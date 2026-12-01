@@ -17,8 +17,19 @@ static unsigned long long g_win_start;
 
 static const char *const k_names[EIDOS_PROF_COUNT] = {
     "step", "g3d", "main2d", "sub2d", "present", "audio", "wait",
-    "geom", "raster", "snap", "texdec", "gldraw", "glup", "render", "boot3d", "glread", "unprem", "ui", "game"
+    "geom", "raster", "snap", "texdec", "gldraw", "glup", "render", "boot3d", "glread", "unprem", "ui", "game", "dual"
 };
+static float g_last_avg[EIDOS_PROF_COUNT], g_last_wall;
+
+void eidos_prof_last(float avg[EIDOS_PROF_COUNT], float *wall)
+{
+    int i;
+
+    for (i = 0; i < EIDOS_PROF_COUNT; i++) {
+        avg[i] = g_last_avg[i];
+    }
+    *wall = g_last_wall;
+}
 
 void eidos_prof_enable(unsigned every)
 {
@@ -243,7 +254,9 @@ void eidos_prof_frame(unsigned long long frame_no)
     now = bw_clock_ns();
     printf("prof frame %llu (%u frames, %.2f ms/frame wall):", frame_no, g_n,
            (double)(now - g_win_start) / 1e6 / (double)g_n);
+    g_last_wall = (float)((double)(now - g_win_start) / 1e6 / (double)g_n);
     for (i = 0; i < EIDOS_PROF_COUNT; i++) {
+        g_last_avg[i] = (float)((double)g_sum[i] / 1e6 / (double)g_n);
         printf(" %s %.2f/%.2f", k_names[i],
                (double)g_sum[i] / 1e6 / (double)g_n, (double)g_max[i] / 1e6);
         g_sum[i] = 0;
