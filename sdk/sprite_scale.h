@@ -17,6 +17,12 @@ extern "C" {
  * one. */
 float bw_sprite_scale(u32 species, int back);
 
+/* A species' battle sprite as frames of its texture (a mod's idle drawn
+ * frame by frame: eidos/tables/sprite_frames.txt).  The bytes of the frame
+ * to show at game frame `tick` (the texture's own size, `*size`), or NULL
+ * when no mod gives the species frames for that side. */
+const u8 *bw_sprite_frame(u32 species, int back, u32 tick, u32 *size);
+
 /* Read the tables again at the next call (the mod list changed). */
 void bw_sprite_scale_forget(void);
 

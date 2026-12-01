@@ -2291,6 +2291,35 @@ static void backdrop_draw(void *sys)
  */
 extern u32 bw_battle_species_at(u32 position);    /* sdk/mod_state.c */
 
+/* Bytes into the texture image space (the slots the 3D engine reads,
+ * hw3d.c's copy_slot in the other direction), page by page. */
+static void write_texture(u32 addr, const u8 *src, u32 n)
+{
+    while (n > 0) {
+        u32 contig = 0, take;
+        u8 *p;
+
+        addr %= 0x80000u;
+        p = bw_vram_slot(BW_VSLOT_TEX, addr, &contig);
+        take = 0x2000u - (addr & 0x1FFFu);
+        if (p != NULL && contig > take) {
+            take = contig;
+        }
+        if (take > n) {
+            take = n;
+        }
+        if (take > 0x80000u - addr) {
+            take = 0x80000u - addr;
+        }
+        if (p != NULL) {
+            memcpy(p, src, take);
+        }
+        src += take;
+        addr += take;
+        n -= take;
+    }
+}
+
 void __wrap_MCSS_Draw(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works = 0;
@@ -2323,6 +2352,19 @@ void __wrap_MCSS_Draw(void *sys)
         species = bw_battle_species_at((u32)(pos < 2 ? pos : pos - 2));
         if (species == 0u) {
             continue;
+        }
+        {
+            /* a species a mod gives whole frames: this draw's frame into the
+             * sprite's texture (the renderer reads the texture again every
+             * frame); the back runs a little behind the front, so two of
+             * the same never move together */
+            u32 size = 0, tex = rd32(w, MCSSW_TEX);
+            const u8 *src = bw_sprite_frame(species, (pos & 1) == 0,
+                                            bw_input_frame_number() + ((pos & 1) == 0 ? 44u : 0u), &size);
+
+            if (src != NULL && tex != 0xFFFFFFFFu) {
+                write_texture(tex, src, size);
+            }
         }
         f = bw_sprite_scale(species, (pos & 1) == 0);    /* even: the player's side, the back */
         if (f == 1.0f) {
