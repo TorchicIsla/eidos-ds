@@ -1906,6 +1906,12 @@ static void boot_render(void *user, u8 *top, u8 *bottom)
         {
             unsigned long long ts = bw_clock_ns();
 
+            /* a battle with the interface's own picture on the second
+             * display: the DS's lower screen is looked at by nothing (the
+             * window shows the fight from the upper one), so its engine
+             * is not composed (about half of the 2D compose's time) */
+            g2d_hw_skip_lower(eidos_ui_lower_canvas() != NULL
+                              && strncmp(eidos_ui_scene_name(), "battle_", 7) == 0);
             (void)g2d_hw_render_dsmem_adaptive_ex(
                 n, rgba3d, run->hi_top, run->hi_bottom, unsupported, run->hi_sn,
                 run->frame1x_valid && !run->gpu2d3d ? run->behind : NULL, &behind_done);

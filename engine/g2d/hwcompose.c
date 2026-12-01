@@ -2180,12 +2180,23 @@ typedef struct EngineJobs {
     u8 *main_graphics6;
     u32 main_flags, sub_flags, behind_flags;
     int main_rc, sub_rc, behind_rc;
+    int skip_main, skip_sub;    /* the engine of the unseen lower screen  */
 } EngineJobs;
+
+static int g_skip_lower;
+
+void g2d_hw_skip_lower(int on)
+{
+    g_skip_lower = on != 0;
+}
 
 static void engine_task(void *arg, unsigned i)
 {
     EngineJobs *j = (EngineJobs *)arg;
 
+    if ((i == 0 && j->skip_main) || (i == 1 && j->skip_sub)) {
+        return;                         /* the lower screen nobody sees  */
+    }
     if (i == 0) {
         j->main_rc = render_engine(j->hw, G2D_HW_MAIN, j->main_scale, j->rgba3d,
                                    j->main_out, &j->main_flags,
@@ -2282,6 +2293,8 @@ static int render_scaled_impl(const G2dHwState *hw, u32 scale, int adaptive,
         jobs.main_graphics6 = main_scale > 1u ? NULL : graphics6;
         jobs.sub_scale = sub_scale;
         jobs.sub_out = main_on_top ? bottom : top;
+        jobs.skip_sub = g_skip_lower && main_on_top;
+        jobs.skip_main = g_skip_lower && !main_on_top;
         jobs.behind = (behind != NULL && main_3d && main_scale == 1u) ? behind
                                                                       : NULL;
         {
