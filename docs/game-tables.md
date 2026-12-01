@@ -68,6 +68,22 @@ are 0.1 to 4; later mods win per species. Read by `sdk/sprite_scale.c`,
 applied around `MCSS_Draw` in `sdk/battle_view.c` (GNU ld builds, as the
 battle backdrop) with either backdrop setting.
 
+## sprite_frames.txt
+
+Plays a species' battle idle as whole frames of its texture, for a
+picture the game's parts cannot pose (a wing that bends rather than turns).
+
+    <species> = <front file> <back file> <ticks>
+
+    646 = eidos/sprites/646_front.tex eidos/sprites/646_back.tex 4
+
+Each file is frames of the texture the species' `a/0/0/4` member holds (256
+x 128 at 4 bits, 16384 bytes a frame, in the member's palette), shown
+`<ticks>` game frames each; paths are from the mod's folder, `-` for a side
+without frames. In battle, `sdk/battle_view.c` writes the frame into the
+sprite's texture before the draw; elsewhere (the summary, the Pokedex) the
+member's own texture shows. Read by `sdk/sprite_scale.c`.
+
 ## icon_palette.txt
 
 Sets the palette for a Pokemon's party and box icon using one of the three
