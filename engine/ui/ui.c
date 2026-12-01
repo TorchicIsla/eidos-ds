@@ -4673,7 +4673,7 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             if (skip != NULL && strstr(skip, g->recipes[j]->name) != NULL) {
                 continue;
             }
-            if (eidos_ui_dual_display && ds_touch_scene(g->recipes[j]->name)) {
+            if (eidos_ui_dual_display && !eidos_ui_dual_ui && ds_touch_scene(g->recipes[j]->name)) {
                 continue;           /* the DS's keyboard on the second display */
             }
             if (g->recipes[j]->match != NULL && g->recipes[j]->match()) {

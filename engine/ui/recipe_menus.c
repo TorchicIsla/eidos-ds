@@ -4846,6 +4846,38 @@ static void catch_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             } else {
                 ui_hints(c, ch - ui_bar_h(c), cw, hints_next, catch_takes_key(tw) ? 1 : 0, keys_next);
             }
+            if (eidos_ui_lower_begin()) {
+                /* Two displays (ui.h): the theme's ground below, and the
+                 * answers there, big, when the game asks; Next when it
+                 * waits for A */
+                int W = c->canvas->w, H = c->canvas->h;
+                EidosUiRect gr = { 0, 0, W, H };
+                const UiThemeOps *th = ui_theme_active();
+
+                if (th->app_frame == NULL || !th->app_frame(c, "menu-lower", &gr)) {
+                    ui_fill(c, 0, 0, W, H, UI_RAW(0x141418u), 255);
+                }
+                if (bh > 0 && catch_asking(nk)) {
+                    static const char *const yn3[2] = { "YES", "NO" };
+                    static const int tap_y3[2] = { 56, 104 };
+                    int lit = catch_lit(nk), tw3 = W - 60, th3 = 60;
+
+                    for (i = 0; i < 2; i++) {
+                        int ty = H / 2 - th3 - 8 + i * (th3 + 16);
+
+                        if (sheet_tile_hit(c, 30, ty, tw3, th3, ui_tr(yn3[i]),
+                                           g_catch_taken >= 0 ? g_catch_taken == i : lit == i) & EIDOS_UI_CLICK) {
+                            g_catch_taken = i;
+                            eidos_ui_tap(127, tap_y3[i], 3);
+                        }
+                    }
+                } else if (catch_takes_key(tw)) {
+                    if (sheet_tile_hit(c, 30, H / 2 - 30, W - 60, 60, ui_tr("NEXT"), 0) & EIDOS_UI_CLICK) {
+                        eidos_ui_press(BW_KEY_A, 2);
+                    }
+                }
+                eidos_ui_lower_end();
+            }
             return;
         }
     }

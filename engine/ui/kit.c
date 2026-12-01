@@ -602,6 +602,38 @@ void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k)
     }
 }
 
+/* The picture in greys, its light scaled by bright/256 (a figure out of
+ * focus: the party's others behind the chosen one). */
+void ui_image_gray(EidosUiCtx *c, int x, int y, const UiImage *im, int k, int bright)
+{
+    int xx, yy, dx, dy;
+
+    if (im == NULL || im->rgba == NULL) {
+        return;
+    }
+    if (k < 1) {
+        k = 1;
+    }
+    for (yy = 0; yy < im->h; yy++) {
+        for (xx = 0; xx < im->w; xx++) {
+            const u8 *p = im->rgba + ((size_t)yy * (size_t)im->w + (size_t)xx) * 4;
+            u32 l;
+
+            if (p[3] == 0) {
+                continue;
+            }
+            l = ((u32)p[0] * 77u + (u32)p[1] * 150u + (u32)p[2] * 29u) >> 8;
+            l = l * (u32)bright / 256u;
+            if (l > 255u) l = 255u;
+            for (dy = 0; dy < k; dy++) {
+                for (dx = 0; dx < k; dx++) {
+                    put(c, x + xx * k + dx, y + yy * k + dy, (l << 16) | (l << 8) | l, p[3]);
+                }
+            }
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Text                                                                */
 /* ------------------------------------------------------------------ */

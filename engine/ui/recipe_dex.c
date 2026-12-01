@@ -2443,6 +2443,38 @@ void ui_dex_registration(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         }
         dex_view(view);
     }
+    if (L.dev && open >= 256 && eidos_ui_lower_begin()) {
+        /* Two displays (ui.h): the entry in the window; below, the
+         * Pokedex's red and black with what can be done: its cry, and Next
+         * (A) when the game waits for it */
+        int W = c->canvas->w, H = c->canvas->h, i, n = next ? 2 : 1, bw, bh = 56, by;
+        static const char *const lab[2] = { "CRY", "NEXT" };
+
+        ui_fill(c, 0, 0, W, H, DEX_PANEL2, 255);
+        ui_fill(c, 0, 0, W, 22, UI_DEX, 255);
+        ui_fill(c, 0, 22, W, 2, UI_DEX2, 255);
+        ui_text(c, 10, ui_text_y(22, UI_FONT_LARGE), ui_tr("POK\xC3\x89" "DEX"), UI_WHITE, UI_DEX3, UI_FONT_LARGE, 1);
+        bw = (W - 24 - 12 * (n - 1)) / n;
+        by = (H + 24 - bh) / 2;
+        for (i = 0; i < n; i++) {
+            int x = 12 + i * (bw + 12);
+            EidosUiRect r = { x, by, bw, bh };
+            int st = eidos_ui_hit(r);
+            const char *t = ui_tr(lab[i]);
+
+            ui_panel(c, x, by, bw, bh, UI_CUT_TL | UI_CUT_BR, 8, i == 1 ? UI_DEX2 : UI_DEX3, UI_DEX, 255);
+            ui_text(c, x + (bw - ui_text_w(t, UI_FONT_LARGE) * 2) / 2, by + (bh - 24) / 2, t, UI_WHITE, UI_DEX3,
+                    UI_FONT_LARGE, 2);
+            if (st & EIDOS_UI_CLICK) {
+                if (i == 0) {
+                    eidos_ui_cry((u32)species);
+                } else {
+                    eidos_ui_press(BW_KEY_A, 2);
+                }
+            }
+        }
+        eidos_ui_lower_end();
+    }
     g_reg = 0;
     g_facts = FACT_ALL;
     dex_hints(c, &hint, next ? 1 : 0);

@@ -161,6 +161,7 @@ typedef struct UiImage {
 } UiImage;
 
 void ui_image(EidosUiCtx *c, int x, int y, const UiImage *im, int k);
+void ui_image_gray(EidosUiCtx *c, int x, int y, const UiImage *im, int k, int bright);
 
 /* The field's weather over a battle view at (x, y, w, h): the replayed sprites of engine/world/bweather.c, advanced
  * to frame60 (a count of 60 a second).  Nothing without a weather.  (engine/ui/weather_layer.c) */

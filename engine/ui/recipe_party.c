@@ -20,6 +20,7 @@
  * shows in the interface too.
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -882,6 +883,86 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
     }
 }
 
+/* Two displays (ui.h): the whole party in the detail panel's room, on a
+ * turning ring: the chosen one at the front, in its colours and its idle
+ * loop; the others behind it in greys, smaller as they stand further back.
+ * The ring turns, eased, to bring the chosen one round. */
+static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in, int entry, int at, int x, int y,
+                       int w, int h)
+{
+    static float rot = -1.f;
+    int slot[6], n = 0, i, k, sel = -1, order[6], cnt;
+    float d[6], tgt;
+
+    for (i = 0; i < 6; i++) {
+        if (plate_mon(v, i) != NULL) {
+            if (i == at) {
+                sel = n;
+            }
+            slot[n++] = i;
+        }
+    }
+    if (n == 0 || sel < 0) {
+        return;
+    }
+    /* the turn: the shortest way round to the chosen one */
+    tgt = (float)sel;
+    if (rot < 0.f) {
+        rot = tgt;
+    }
+    while (tgt - rot > n / 2.f) tgt -= (float)n;
+    while (rot - tgt > n / 2.f) tgt += (float)n;
+    rot += (tgt - rot) * 0.18f;
+    if (rot - tgt < 0.01f && tgt - rot < 0.01f) {
+        rot = tgt;
+    }
+    while (rot < 0.f) rot += (float)n;
+    while (rot >= (float)n) rot -= (float)n;
+    for (i = 0; i < n; i++) {
+        float a = ((float)i - rot) * 6.2831853f / (float)n;
+
+        d[i] = n > 1 ? (cosf(a) + 1.f) / 2.f : 1.f;
+        order[i] = i;
+    }
+    for (i = 1; i < n; i++) {           /* the back first */
+        int j = i, t = order[i];
+
+        while (j > 0 && d[order[j - 1]] > d[t]) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = t;
+    }
+    k = h >= 150 ? 2 : 1;
+    for (cnt = 0; cnt < n; cnt++) {
+        int idx = order[cnt], front = idx == sel && d[idx] > 0.9f;
+        float a = ((float)idx - rot) * 6.2831853f / (float)n;
+        int cx = x + w / 2 + (n > 1 ? (int)(sinf(a) * (float)w * 0.36f) : 0);
+        int foot = y + h - 6 - (n > 1 ? (int)((1.f - d[idx]) * (float)h * 0.30f) : 0);
+        UiPartyMon pm;
+        char nick[40], note[32];
+        const UiImage *im;
+        int kk = front ? k : 1, iw, ih;
+
+        party_mon_fill(v, slot[idx], in, idx == sel, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
+        im = pm.front != NULL ? pm.front : pm.icon;
+        if (im == NULL) {
+            continue;
+        }
+        iw = im->w * kk;
+        ih = im->h * kk;
+        ui_ellipse(c, cx - iw / 3, foot - 4, iw * 2 / 3, 8, UI_RAW(0x081828u), UI_NONE, 120 + (int)(d[idx] * 100.f));
+        if (idx == sel && pm.front != NULL) {
+            ui_mon_front_form_draw_at(c, (u16)pm.species, (u8)pm.form, pm.shiny, in->frame, cx - iw / 2, foot - ih,
+                                      iw, ih, kk);
+        } else if (idx == sel) {
+            ui_image(c, cx - iw / 2, foot - ih, im, kk);
+        } else {
+            ui_image_gray(c, cx - iw / 2, foot - ih, im, kk, 110 + (int)(d[idx] * 90.f));
+        }
+    }
+}
+
 static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     PartyView v;
@@ -1215,7 +1296,16 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
                 eidos_ui_cry((u32)pm.species);
             }
             g_detail_at = at;
-            theme->party_detail(c, &pl.detail, &pm, in->frame);
+            if (split) {
+                /* the panel without its single picture; the ring in its room */
+                pm.front = NULL;
+                pm.icon = NULL;
+                theme->party_detail(c, &pl.detail, &pm, in->frame);
+                party_ring(c, &v, in, entry, at, pl.detail.x + 6, pl.detail.y + 6, pl.detail.w - 12,
+                           pl.detail.h - 62 - 8);
+            } else {
+                theme->party_detail(c, &pl.detail, &pm, in->frame);
+            }
         } else {
             theme->party_detail(c, &pl.detail, NULL, in->frame);
         }

@@ -1775,7 +1775,10 @@ static void render(EidosPlatform *p)
             int covered = eidos_ui_lower_shown();
 
             memset(second_r, 0, sizeof second_r);
-            if (!eidos_ui_title_intro_lower()) {
+            if (!eidos_ui_title_intro_lower()
+                && !(p->dual_ui && strcmp(eidos_ui_scene_name(), "title") == 0)) {
+                /* (Dual screen: the title's lower screen repeats the
+                 * dragon of the window above: the second display dark) */
                 /* (the title's intro repeats the top's dragon below: the
                  * second display stays dark until the game's logo) */
                 dual_fit(w2, h2, &second_r[1]);
@@ -1807,7 +1810,7 @@ static void render(EidosPlatform *p)
                     p->bare_since_ms = covered ? now : 0;
                 }
                 if (covered && p->dual_ui && p->lower_ok && !p->dual_cover_ok
-                    && now - p->lower_seen_ms < 250u) {
+                    && now - p->lower_seen_ms < 1500u) {
                     /* between two screens of the interface (the menu into
                      * the Pokedex, a page turning): the last lower picture
                      * stays up rather than the card flashing in between */
@@ -1818,11 +1821,6 @@ static void render(EidosPlatform *p)
                     eidos_ui_set_debug_text(dual_debug_text(p, 3, w2, h2));
                     eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r, &cover);
                     return;
-                }
-                if (covered && p->dual_ui && now - p->bare_since_ms < 700u) {
-                    /* a moment between screens (a menu closing onto the
-                     * field): the DS's own lower screen, not the card */
-                    covered = 0;
                 }
                 if (covered && !p->dual_cover_ok) {
                     dual_cover(p);

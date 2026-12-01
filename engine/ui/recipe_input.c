@@ -624,7 +624,18 @@ static void typed_step(const NameState *s, u32 frame, int space_tx, int space_ty
     g_type_next = frame + 6;
 }
 
+static void name_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in);
+
+/* Two displays, the Dual screen layout (ui.h): the port's keys on the second
+ * display, the game's own upper screen (the question) in the window above. */
 static void name_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    if (!eidos_ui_run_below(c, view, in, name_run_body)) {
+        name_run_body(c, view, in);
+    }
+}
+
+static void name_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     NameState s;
     int cw = c->canvas->w, ch = c->canvas->h;
