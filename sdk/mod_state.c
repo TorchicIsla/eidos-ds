@@ -431,6 +431,14 @@ static void *g_field_player;
 void bw_mod_state_set_game_data(void *game_data)
 {
     g_game_data = game_data;
+    /* The export and import calls (sdk/mod_export.c) read the party and the
+     * boxes through their own binding.  Only the battle and the mon events
+     * and the frame's fallback below bound it, so after a save loaded (this
+     * binding, which stops the fallback) mon_export and mon_import failed
+     * until the first battle. */
+    if (bw_mod_export_set_game_data != NULL) {
+        bw_mod_export_set_game_data(game_data);
+    }
 }
 
 /* The game data bound, or NULL (multiplayer saves a joiner's game). */
