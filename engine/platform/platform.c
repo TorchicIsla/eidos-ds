@@ -110,6 +110,9 @@ struct EidosPlatform {
      * display's pixels, the finger, the debug overlay. */
     int dual_ui;                    /* the Dual screen layout (run as ONE)   */
     u32 lower_gen;
+    u32 lower_ver, card_ver;        /* each new picture of the lower canvas, of the card */
+    u32 dual_key, dual_tick;        /* what the second display shows, frames since sent */
+    int dual_fresh;                 /* presents still to send it (the read back is a frame late) */
     int lower_ok;
     u8 *lower_px;
     int lower_px_w, lower_px_h;
@@ -806,6 +809,7 @@ static void dual_cover(EidosPlatform *p)
     p->panel_gen_ok = 0;                /* the run-status panel's is gone */
     p->lower_ok = 0;                    /* ... and the interface's lower canvas */
     p->dual_cover_ok = 1;
+    p->card_ver++;
 }
 
 /* A point of an output into the DS screen fitted there: 1 inside, and the
@@ -1659,6 +1663,31 @@ static void upload_panel(EidosPlatform *p, const EidosModPanelView *view)
     SDL_UpdateTexture(p->panel_tex, NULL, view->rgba, view->w * 4);
 }
 
+/*
+ * Whether the second display's next picture is the one it shows (sets
+ * eidos_dual_same).  `key` names the picture; `still`: 0 for one that may
+ * change every frame (the DS's own lower screen).  A new picture is sent
+ * three presents running, as the host's copy is a frame behind the read,
+ * and every second anyway (a display that was turned off and on again, a
+ * window made anew, gets it back).
+ */
+int eidos_dual_same;
+
+static void dual_same(EidosPlatform *p, u32 key, int still)
+{
+    if (!still || key != p->dual_key || ++p->dual_tick >= 60u) {
+        p->dual_key = key;
+        p->dual_tick = 0;
+        p->dual_fresh = 3;
+    }
+    if (p->dual_fresh > 0) {
+        p->dual_fresh--;
+        eidos_dual_same = 0;
+    } else {
+        eidos_dual_same = 1;
+    }
+}
+
 /* The one-screen layout's state the backend draws with: set before every
  * draw of a frame (the present; a screenshot's own draw, which may come
  * after a frame whose present was skipped). */
@@ -1746,6 +1775,7 @@ static void render(EidosPlatform *p)
             memset(second_r, 0, sizeof second_r);
             dual_fit(ow, oh, &main_r[m]);
             dual_fit(w2, h2, &second_r[1 - m]);
+            eidos_dual_same = 0;
             eidos_gpu_present_dual(p->gl, ow, oh, main_r, w2, h2, second_r, NULL);
             return;
         }
@@ -1800,6 +1830,7 @@ static void render(EidosPlatform *p)
                     p->bare_since_ms = 0;
                     mode = 2;
                     eidos_ui_set_debug_text(dual_debug_text(p, mode, w2, h2));
+                    dual_same(p, 0x20000000u ^ p->lower_ver, p->lower_ok);
                     eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r,
                                            p->lower_ok ? &cover : NULL);
                     return;
@@ -1819,6 +1850,7 @@ static void render(EidosPlatform *p)
                     cover.w = p->lower_px_w;
                     cover.h = p->lower_px_h;
                     eidos_ui_set_debug_text(dual_debug_text(p, 3, w2, h2));
+                    dual_same(p, 0x30000000u ^ p->lower_ver, 1);
                     eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r, &cover);
                     return;
                 }
@@ -1829,6 +1861,13 @@ static void render(EidosPlatform *p)
                 eidos_ui_set_debug_text(dual_debug_text(p, mode, w2, h2));
             }
             cover = second_r[1];
+            if (covered && p->dual_cover_ok) {
+                dual_same(p, 0x10000000u ^ p->card_ver, 1);     /* the card */
+            } else if (second_r[1].w <= 0) {
+                dual_same(p, 0x40000000u, 1);                   /* dark */
+            } else {
+                dual_same(p, 0, 0);                             /* the DS's lower screen */
+            }
             eidos_gpu_present_dual(p->gl, ow, oh, rects, w2, h2, second_r,
                                    covered && p->dual_cover_ok ? &cover : NULL);
             return;
@@ -3205,6 +3244,7 @@ static void lower_upload(EidosPlatform *p, const EidosUiCanvas *lc, SDL_Rect *co
     p->lower_px_h = H;
     eidos_gpu_upload_panel(p->gl, lc->rgba, lc->w, lc->h);
     p->lower_gen = lc->generation;
+    p->lower_ver++;
     p->lower_ok = 1;
     p->dual_cover_ok = 0;               /* the card is overwritten */
     p->panel_gen_ok = 0;

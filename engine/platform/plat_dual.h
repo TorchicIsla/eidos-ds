@@ -19,6 +19,12 @@
 #ifndef EIDOS_PLAT_DUAL_H
 #define EIDOS_PLAT_DUAL_H
 
+/* Set by the platform layer before a present: non-zero when the second
+ * display's picture is the one it already shows, so the presenter neither
+ * draws it nor reads it back (a full read back and copy is about a quarter
+ * of a battle frame on the Thor).  The display keeps its last picture. */
+extern int eidos_dual_same;
+
 #if defined(__wasm__)
 #include "wasm_host.h"
 

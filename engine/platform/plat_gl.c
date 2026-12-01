@@ -2170,7 +2170,7 @@ void eidos_gl_present_dual(EidosGl *g, int out_w, int out_h, const SDL_Rect dst[
     if (g == NULL) {
         return;
     }
-    if (out2_w > 0 && out2_h > 0 && out2_w <= 4096 && out2_h <= 4096 &&
+    if (!eidos_dual_same && out2_w > 0 && out2_h > 0 && out2_w <= 4096 && out2_h <= 4096 &&
         dual_target(g, out2_w, out2_h) == 0) {
         g->glBindFramebuffer(GL_FRAMEBUFFER, g_dual.fbo);
         /* the one-screen view's drawing may have left these on */
