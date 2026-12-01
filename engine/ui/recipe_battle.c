@@ -1427,6 +1427,10 @@ static void effect_background_view(EidosUiView *view)
     }
 }
 
+static int battle_lower_grid(EidosUiCtx *c, EidosUiRect r[4], int foot);
+static void action_tile(EidosUiCtx *c, int x, int y, int w, int h, const char *label, u32 col, int sel,
+                        int enabled);
+
 static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Next" };
@@ -1497,6 +1501,36 @@ static void plain_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             levelup_draw(c, &b, g_lv_shown);        /* the plate coming back down over them */
         }
         draw_name_plates(c, &b, &l);
+        {
+            /* Two displays (ui.h), a theme's battle: while the game talks,
+             * the second display keeps the commands, greyed out (nothing to
+             * choose yet), not the game's own lower screen; a tap on it
+             * moves the message on, as a click on the fight does */
+            EidosUiRect g[4];
+            const UiThemeOps *theme = ui_theme_active();
+
+            if (theme->battle_layout != NULL && eidos_ui_lower_available() && battle_lower_grid(c, g, 0)) {
+                static const u32 cols[4] = { UI_FIGHT, UI_BAGY, UI_MON, UI_RUN };
+                const char *nm[4];
+                int i;
+
+                nm[0] = ui_tr("FIGHT");
+                nm[1] = ui_tr("BAG");
+                nm[2] = ui_tr("POK\xC3\x89MON");
+                nm[3] = ui_tr("RUN");
+                for (i = 0; i < 4; i++) {
+                    if (theme->battle_command != NULL) {
+                        theme->battle_command(c, g[i].x, g[i].y, g[i].w, g[i].h, i, nm[i], cols[i], 0, 0);
+                    } else {
+                        action_tile(c, g[i].x, g[i].y, g[i].w, g[i].h, nm[i], cols[i], 0, 0);
+                    }
+                }
+                if (hit(c, 0, 0, c->canvas->w, c->canvas->h) & EIDOS_UI_CLICK) {
+                    eidos_ui_press(BW_KEY_A, 2);
+                }
+                eidos_ui_lower_end();
+            }
+        }
     } else {
         /* a frame the battle's state is not readable (a screen changing):
          * the last picture stays, and the game's own plates stay hidden */
