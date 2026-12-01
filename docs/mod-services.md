@@ -277,6 +277,11 @@ refused, because the game would not be able to read it. The species are the
 game's 1 to 649 and those mods add from 715 (`limit.species`, "New species"
 in `docs/game-tables.md`); the last item is 626.
 
+**The Pokedex.** An imported Pokemon is registered in the Pokedex as caught,
+as the game registers a Pokemon it gives (a gift, a trade). So is a party
+Pokemon whose species a mod sets with `party_set`, as the game registers an
+evolved Pokemon.
+
 **The record.** The game's own record is a box part of 0x88 bytes and a party
 part of 0x54 bytes, and the two areas are masked with the game's own stream
 (the linear congruential generator `s = s * 0x41C64E6D + 0x6073`, the middle

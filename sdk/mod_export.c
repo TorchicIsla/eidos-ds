@@ -437,6 +437,14 @@ struct PersonalData;
 #define BW_PORT_WEAK
 #endif
 
+/* The Pokedex: a Pokemon given to the player is caught, as the game's own
+ * gifts are (src/game/arm9/zukan_save.c, sdk/dex_save.c). */
+struct ZukanSave;
+extern struct ZukanSave *ZUKAN_SAVE_GetFromGameData(void *gameData)
+    BW_PORT_WEAK;                                        /* 0x0200CA1C */
+extern void ZUKAN_SAVE_RegisterCaught(struct ZukanSave *pZukan, void *pMon)
+    BW_PORT_WEAK;
+
 /* The party of the running game. */
 extern void *GAME_DATA_GetMyParty(const struct GameData *gameData)
     BW_PORT_WEAK;                                        /* 0x02012934 */
@@ -835,7 +843,17 @@ int bw_mod_mon_import(const void *buf, u32 size, BwMonRef *out)
     /* The record goes to the game in the state the game keeps its own
      * records in: masked. */
     record_encode(&record);
-    return place_record(&record, out);
+    if (place_record(&record, out) != 0) {
+        return -1;
+    }
+    /* In the Pokedex as caught, as the game does for a Pokemon it gives
+     * (a gift, a trade, a Wonder Card): the record has the species, form,
+     * colours and language the Pokedex keeps. */
+    if (ZUKAN_SAVE_RegisterCaught != NULL && ZUKAN_SAVE_GetFromGameData != NULL &&
+        g_game_data != NULL) {
+        ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetFromGameData(g_game_data), &record);
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */

@@ -2,7 +2,7 @@
 name          = Project Holon Dragon
 description   = HOLON, the Whole Pokemon: the Project Holon dragon as a new legendary (#715, Dragon/Ice). Joins your party in the third slot.
 author        = TorchicIsla (art: Project Holon / Oukill, with permission)
-version       = 0.4.2-debug
+version       = 0.4.3-debug
 api           = 7
 code          = holon.wasm
 state         = holon_boss
