@@ -2325,6 +2325,9 @@ static void write_texture(u32 addr, const u8 *src, u32 n)
 #define MCSSW_ADD_ARC 0x150u
 #define MCSSW_ADD_TEX 0x154u
 #define MCSSW_LOADED  (1u << 13)    /* McssWork.flags: the resources are in  */
+#define MCSSW_SHUT    (1u << 8)     /* McssWork.flags: mepachi, the eyes shut  */
+#define MCSSW_STOP    (3u << 9)     /* McssWork.flags: the idle stopped (now, always) */
+#define MCSSW_SPEED   0x174u        /* McssWork.animeSpeed, fx32: 0x1000 the idle's own pace */
 #define MON_SPRITE_ARC 4u
 
 /* The graphics slot of the Pokemon the McssWork `w` draws, and whether it is
@@ -2341,6 +2344,56 @@ static u32 sprite_slot(uintptr_t w, int *back)
     member = rd32(w, MCSSW_ADD_TEX);
     *back = member % 20u >= 9u;
     return member / 20u;
+}
+
+/*
+ * Where each sprite is in its idle, in game frames (fx32), paced the way the
+ * game paces its own idles (mcss.c ticks each work's animation by its
+ * animeSpeed unless its stop flag is set): a third of the pace when the
+ * battle slows it (paralysis, low HP), still when it stops it (frozen, and
+ * whatever a move holds still).  Kept per work for the works drawn lately.
+ */
+#define IDLE_WORKS 16
+
+static struct {
+    uintptr_t work;
+    u32 member;
+    u32 last;               /* the game frame it was last advanced */
+    u32 phase;              /* fx32 game frames into the idle */
+} g_idle[IDLE_WORKS];
+static u32 g_idle_next;
+
+static u32 idle_tick(uintptr_t w, u32 member, int back)
+{
+    u32 now = bw_input_frame_number(), i, flags = rd32(w, MCSSW_FLAGS);
+    int32_t speed = (int32_t)rd32(w, MCSSW_SPEED);
+
+    for (i = 0; i < IDLE_WORKS; i++) {
+        if (g_idle[i].work == w && g_idle[i].member == member) {
+            break;
+        }
+    }
+    if (i == IDLE_WORKS) {
+        /* a sprite new here: from the game's clock, the back a little behind
+         * the front, so two of the same never move together */
+        i = g_idle_next++ % IDLE_WORKS;
+        g_idle[i].work = w;
+        g_idle[i].member = member;
+        g_idle[i].phase = (now + (back ? 44u : 0u)) << 12;
+        g_idle[i].last = now;
+    }
+    if (now != g_idle[i].last) {
+        u32 dt = now - g_idle[i].last;
+
+        if (dt > 4u) {
+            dt = 4u;            /* a sprite not drawn for a while picks up where it was */
+        }
+        if ((flags & MCSSW_STOP) == 0u && speed > 0) {
+            g_idle[i].phase += dt * (u32)speed;
+        }
+        g_idle[i].last = now;
+    }
+    return g_idle[i].phase >> 12;
 }
 
 void __wrap_MCSS_Draw(void *sys)
@@ -2375,10 +2428,11 @@ void __wrap_MCSS_Draw(void *sys)
             /* a species a mod gives whole frames: this draw's frame into the
              * sprite's texture (the renderer reads the texture again every
              * frame), on every screen that draws it (the battle, the summary,
-             * the Pokedex); the back runs a little behind the front, so two
-             * of the same never move together */
+             * the Pokedex), at the pace the game gives the sprite and with
+             * its eyes shut when the game shuts them */
             u32 size = 0, tex = rd32(w, MCSSW_TEX);
-            const u8 *src = bw_sprite_frame(slot, back, bw_input_frame_number() + (back ? 44u : 0u), &size);
+            const u8 *src = bw_sprite_frame(slot, back, idle_tick(w, rd32(w, MCSSW_ADD_TEX), back),
+                                            (rd32(w, MCSSW_FLAGS) & MCSSW_SHUT) != 0u, &size);
 
             if (src != NULL && tex != 0xFFFFFFFFu) {
                 write_texture(tex, src, size);

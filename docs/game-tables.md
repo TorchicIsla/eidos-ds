@@ -77,9 +77,9 @@ of its ball, before the battle puts it on the field). Read by
 Plays a species' battle idle as whole frames of its texture, for a
 picture the game's parts cannot pose (a wing that bends rather than turns).
 
-    <species> = <front file> <back file> <ticks>
+    <species> = <front file> <back file> <ticks> [eyes=<front frame>,<back frame>]
 
-    715 = eidos/sprites/715_front.tex eidos/sprites/715_back.tex 4
+    715 = eidos/sprites/715_front.tex eidos/sprites/715_back.tex 4 eyes=3,3
 
 Each file is frames of the texture the species' `a/0/0/4` member holds (256
 x 128 at 4 bits, 16384 bytes a frame, in the member's palette), shown
@@ -87,7 +87,12 @@ x 128 at 4 bits, 16384 bytes a frame, in the member's palette), shown
 without frames. The key is the graphics slot, as in `sprite_scale.txt`.
 `sdk/battle_view.c` writes the frame into the sprite's texture before each
 draw, on every screen that draws it (the battle, the summary, the
-Pokedex). Read by `sdk/sprite_scale.c`.
+Pokedex). The idle keeps the pace the game gives the sprite, as the game's
+own idles do: slower when the battle slows it (paralysis, low HP, its
+animeSpeed), held still when the game stops it (frozen, or during a move).
+`eyes=` names the frame (counted from 0, `-1` for none) shown while the
+game shuts the sprite's eyes (asleep): whole frames have no eye cell for
+the game to close. Read by `sdk/sprite_scale.c`.
 
 ## icon_palette.txt
 
