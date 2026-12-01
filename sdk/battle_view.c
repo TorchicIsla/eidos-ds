@@ -2400,12 +2400,11 @@ void __wrap_MCSS_Draw(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works = 0;
     int32_t keep[SPRITES_MAX][2], n = 0, i, v;
-    int scaled[SPRITES_MAX], ortho = 0;
+    int scaled[SPRITES_MAX];
 
     if (gptr_ok(ms)) {
         works = rd32(ms, MSYS_WORKS);
         n = (int32_t)rd32(ms, MSYS_MAX);
-        ortho = (rd32(ms, MSYS_FLAGS) & 1u) != 0u;
     }
     if (!gptr_ok(works) || n <= 0) {
         backdrop_draw(sys);
@@ -2438,8 +2437,11 @@ void __wrap_MCSS_Draw(void *sys)
                 write_texture(tex, src, size);
             }
         }
-        /* the size: the battle's flat sprites only */
-        if (!ortho || sprite_pos(w) < 0) {
+        /* the size: the battle's sprites only (a battle position), flat or
+         * not: a move's effect that moves the camera in depth draws them in
+         * perspective (BTLV_EFFVM_RefreshMcssOrtho), the game's own scale
+         * for that mode, and the factor goes on whichever the game gives */
+        if (sprite_pos(w) < 0) {
             continue;
         }
         f = bw_sprite_scale(slot, back);
