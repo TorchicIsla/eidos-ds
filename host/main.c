@@ -370,6 +370,118 @@ static DWORD WINAPI stall_watch(LPVOID arg)
 }
 #endif
 
+#if defined(__ANDROID__)
+/* Mods that ship inside the APK (a private build's own): assets/mods/
+ * holds them, with assets/mods/files.txt listing every file as a path
+ * under mods/ (its first part the mod's folder).  At start each mod is
+ * copied into the profile's mods/ when its eidos_mod.txt there differs
+ * from the bundled one (not there yet, or an older version); a mod already
+ * up to date is left alone, so its folder costs nothing after the first
+ * start.  Android keeps the app's folder private, so this is how a mod
+ * reaches it without a computer. */
+static void *asset_bytes(const char *path, size_t *size)
+{
+    return SDL_LoadFile(path, size);    /* a relative path: the APK's assets */
+}
+
+static int same_file(const char *path, const void *data, size_t size)
+{
+    size_t n = 0;
+    void *have = SDL_LoadFile(path, &n);
+    int same = have != NULL && n == size && memcmp(have, data, size) == 0;
+
+    SDL_free(have);
+    return same;
+}
+
+static void make_parents(char *path)
+{
+    char *p;
+
+    for (p = path + 1; *p != '\0'; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            SDL_CreateDirectory(path);
+            *p = '/';
+        }
+    }
+}
+
+static void install_bundled_mods(const char *profile)
+{
+    size_t list_size = 0;
+    char *list = (char *)asset_bytes("mods/files.txt", &list_size);
+    char done[16][128];
+    int ndone = 0;
+    char *line, *save = NULL;
+
+    if (list == NULL) {
+        return;
+    }
+    for (line = strtok_r(list, "\r\n", &save); line != NULL; line = strtok_r(NULL, "\r\n", &save)) {
+        char mod[128], src[600], dst[1200], manifest[600];
+        const char *slash = strchr(line, '/');
+        size_t len = slash != NULL ? (size_t)(slash - line) : 0, size = 0;
+        void *data;
+        int i, known = 0;
+
+        if (len == 0 || len >= sizeof mod || strstr(line, "..") != NULL || line[0] == '#') {
+            continue;
+        }
+        memcpy(mod, line, len);
+        mod[len] = '\0';
+        for (i = 0; i < ndone; i++) {
+            known |= strcmp(done[i] + (done[i][0] == '='), mod) == 0;   /* '=': up to date */
+        }
+        if (!known) {
+            /* first file of this mod: is the installed one up to date? */
+            void *m;
+            size_t ms = 0;
+
+            snprintf(manifest, sizeof manifest, "mods/%s/eidos_mod.txt", mod);
+            snprintf(dst, sizeof dst, "%s/mods/%s/eidos_mod.txt", profile, mod);
+            m = asset_bytes(manifest, &ms);
+            if (ndone < 16) {
+                snprintf(done[ndone], sizeof done[ndone], "%s%s",
+                         (m != NULL && same_file(dst, m, ms)) ? "=" : "", mod);
+                ndone++;
+            }
+            SDL_free(m);
+            fprintf(stderr, "eidos: bundled mod %s: %s\n", mod,
+                    done[ndone - 1][0] == '=' ? "up to date" : "installing");
+        }
+        for (i = 0; i < ndone; i++) {
+            if (strcmp(done[i] + (done[i][0] == '='), mod) == 0 && done[i][0] == '=') {
+                break;
+            }
+        }
+        if (i < ndone) {
+            continue;               /* up to date */
+        }
+        snprintf(src, sizeof src, "mods/%s", line);
+        snprintf(dst, sizeof dst, "%s/mods/%s", profile, line);
+        data = asset_bytes(src, &size);
+        if (data == NULL) {
+            fprintf(stderr, "eidos: bundled mod: %s missing from the APK\n", src);
+            continue;
+        }
+        make_parents(dst);
+        if (!same_file(dst, data, size)) {
+            FILE *f = fopen(dst, "wb");
+
+            if (f == NULL || fwrite(data, 1, size, f) != size) {
+                fprintf(stderr, "eidos: bundled mod: could not write %s\n", dst);
+            }
+            if (f != NULL) {
+                fclose(f);
+            }
+        }
+        SDL_free(data);
+    }
+    SDL_free(list);
+}
+#endif
+
 #if defined(HOST_MOBILE)
 /* The game's arguments on a phone: its data and its profile in the app's
  * own folder (SDL_GetPrefPath: Android's internal files, iOS's sandbox),
@@ -426,6 +538,9 @@ static char **mobile_args(int *argc)
     snprintf(data, sizeof data, "%sextract", pref);
     snprintf(prof, sizeof prof, "%sprofile", pref);
     SDL_CreateDirectory(prof);
+#if defined(__ANDROID__)
+    install_bundled_mods(prof);
+#endif
     argv[n++] = "eidos";
     argv[n++] = "--no-window";
     argv[n++] = "--data-root";

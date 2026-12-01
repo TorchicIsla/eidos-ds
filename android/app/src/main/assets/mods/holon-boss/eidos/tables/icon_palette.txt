@@ -1,0 +1,2 @@
+# The party icon in the game's icon palette 0 (a/0/0/7 has three; 0 has the ice blue).
+646 = 0
