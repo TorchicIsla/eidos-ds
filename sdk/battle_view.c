@@ -46,6 +46,7 @@
 #include "overlay.h"
 #include "plat_thread.h"
 #include "settings.h"
+#include "sprite_scale.h"
 
 #define WEAK __attribute__((weak))
 
@@ -2159,7 +2160,7 @@ static int sprite_pos(uintptr_t w)
  * rest, bmap_rest_sprite) is taken out; a change with the camera still is
  * the script's own (a withdraw, a faint, a pop) and shows.  The scales are
  * put back after. */
-void __wrap_MCSS_Draw(void *sys)
+static void backdrop_draw(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works, w;
     int32_t keep[SPRITES_MAX][2], keep_pos[SPRITES_MAX][3], v;
@@ -2273,6 +2274,73 @@ void __wrap_MCSS_Draw(void *sys)
             memcpy((void *)(w + MCSSW_POS), keep_pos[i], sizeof keep_pos[i]);
         }
         if (gptr_ok(w) && (keep[i][0] != 0 || keep[i][1] != 0)) {
+            memcpy((void *)(w + MCSSW_SCALE), &keep[i][0], 4);
+            memcpy((void *)(w + MCSSW_SCALE + 4u), &keep[i][1], 4);
+        }
+    }
+}
+
+/*
+ * A species' sprite at the size a mod gives it (eidos/tables/sprite_scale.txt,
+ * sdk/sprite_scale.c): a factor on the game's own scale, the foe's front and
+ * the player's back apart, for a picture bigger than the game's 96 x 96 box
+ * (a boss drawn whole: its back at its own pixels rather than the game's
+ * double, its front a little smaller so that its head stays on the screen).
+ * It applies with either backdrop, under the real-map sizes above, and the
+ * game's scale is put back after the draw.
+ */
+extern u32 bw_battle_species_at(u32 position);    /* sdk/mod_state.c */
+
+void __wrap_MCSS_Draw(void *sys)
+{
+    uintptr_t ms = (uintptr_t)sys, works = 0;
+    int32_t keep[SPRITES_MAX][2], n = 0, i, v;
+    int scaled[SPRITES_MAX];
+
+    if (gptr_ok(ms) && (rd32(ms, MSYS_FLAGS) & 1u)) {
+        works = rd32(ms, MSYS_WORKS);
+        n = (int32_t)rd32(ms, MSYS_MAX);
+    }
+    if (!gptr_ok(works) || n <= 0) {
+        backdrop_draw(sys);
+        return;
+    }
+    if (n > SPRITES_MAX) {
+        n = SPRITES_MAX;
+    }
+    for (i = 0; i < n; i++) {
+        uintptr_t w = rd32(works, 4u * (uint32_t)i);
+        u32 species;
+        float f;
+        int pos;
+
+        scaled[i] = 0;
+        if (!gptr_ok(w) || (pos = sprite_pos(w)) < 0 || pos > 5) {
+            continue;
+        }
+        /* the sprites' places: 0 and 1 a single battle's two, 2 to 5 a
+         * double battle's four (the view's A to D, the battle's 0 to 3) */
+        species = bw_battle_species_at((u32)(pos < 2 ? pos : pos - 2));
+        if (species == 0u) {
+            continue;
+        }
+        f = bw_sprite_scale(species, (pos & 1) == 0);    /* even: the player's side, the back */
+        if (f == 1.0f) {
+            continue;
+        }
+        keep[i][0] = (int32_t)rd32(w, MCSSW_SCALE);
+        keep[i][1] = (int32_t)rd32(w, MCSSW_SCALE + 4u);
+        v = (int32_t)((float)keep[i][0] * f);
+        memcpy((void *)(w + MCSSW_SCALE), &v, 4);
+        v = (int32_t)((float)keep[i][1] * f);
+        memcpy((void *)(w + MCSSW_SCALE + 4u), &v, 4);
+        scaled[i] = 1;
+    }
+    backdrop_draw(sys);
+    for (i = 0; i < n; i++) {
+        uintptr_t w = rd32(works, 4u * (uint32_t)i);
+
+        if (scaled[i] && gptr_ok(w)) {
             memcpy((void *)(w + MCSSW_SCALE), &keep[i][0], 4);
             memcpy((void *)(w + MCSSW_SCALE + 4u), &keep[i][1], 4);
         }

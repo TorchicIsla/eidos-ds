@@ -657,6 +657,31 @@ static struct BtlPokeParam *live_battle_record(u32 side, u32 slot)
 }
 
 /*
+ * The species standing at a battle position (0 the player's front, 1 the
+ * foe's front, 2 to 5 the other places of a double or triple battle: the
+ * positions the battle's sprites carry), or 0.  BTL_SIDE_GetPokeAtPos
+ * takes the position itself, which is what the sprites need (the field's
+ * Pokemon, never the bench; see battle_record_in).  The port's own, not
+ * part of the mod surface: the battle's sprite sizes ask it
+ * (sdk/battle_view.c, eidos/tables/sprite_scale.txt).
+ */
+u32 bw_battle_species_at(u32 position)
+{
+    void *side_block = live_battle_side(BW_BTL_CLIENT_COPY);
+    u8 *record;
+
+    if (BTL_SIDE_GetPokeAtPos == NULL || BTL_POKEPARAM_GetSpecies == NULL ||
+        side_block == NULL || position > 5u) {
+        return 0u;
+    }
+    record = BTL_SIDE_GetPokeAtPos((struct BtlMain *const *)side_block, (u8)position);
+    if (record == NULL) {
+        return 0u;
+    }
+    return (u32)BTL_POKEPARAM_GetSpecies((struct BtlPokeParam *)record);
+}
+
+/*
  * The battle record's own field ids, which BTL_POKEPARAM_GetValue and
  * BTL_POKEPARAM_SetStat take (src/game/ov093/btl_pokeparam.c): 8
  * attack, 9 defence, 10 special attack, 11 special defence, 12 speed,

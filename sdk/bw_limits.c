@@ -833,6 +833,7 @@ extern void bw_cries_forget(void) __attribute__((weak));       /* sdk/cries.c */
 extern void bw_type_chart_forget(void) __attribute__((weak));  /* sdk/type_chart.c */
 extern void bw_type_icons_apply(void) __attribute__((weak));   /* sdk/type_icons.c */
 extern void bw_tm_pocket_forget(void) __attribute__((weak));   /* sdk/tm_pocket.c */
+extern void bw_sprite_scale_forget(void) __attribute__((weak)); /* sdk/sprite_scale.c */
 
 int bw_limits_apply(void)
 {
@@ -853,6 +854,9 @@ int bw_limits_apply(void)
     }
     if (bw_type_chart_forget != NULL) {
         bw_type_chart_forget();     /* (and other types) */
+    }
+    if (bw_sprite_scale_forget != NULL) {
+        bw_sprite_scale_forget();   /* (and other battle sprite sizes) */
     }
 
     defaults();

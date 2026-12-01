@@ -52,6 +52,22 @@ Maps each item's bag icon to its tile member and palette member in a/0/2/5.
 Items beyond the base game's 627 require raising `limit.items` in the
 manifest.
 
+## sprite_scale.txt
+
+Draws a species' battle sprite at another size than the game's: a factor on
+the game's own size, for the foe's front and for the player's back.
+
+    <species> = <front> <back>
+
+    646 = 0.82 0.5      # front a little smaller, back at its own pixels
+
+For a picture bigger than the game's 96 x 96 box (a boss drawn whole): the
+game doubles every back, which would cover the screen, and a front taller
+than about 95 pixels loses its head above the DS's 192-line view. Factors
+are 0.1 to 4; later mods win per species. Read by `sdk/sprite_scale.c`,
+applied around `MCSS_Draw` in `sdk/battle_view.c` (GNU ld builds, as the
+battle backdrop) with either backdrop setting.
+
 ## icon_palette.txt
 
 Sets the palette for a Pokemon's party and box icon using one of the three
