@@ -377,8 +377,10 @@ static DWORD WINAPI stall_watch(LPVOID arg)
  * copied into the profile's mods/ when its eidos_mod.txt there differs
  * from the bundled one (not there yet, or an older version); a mod already
  * up to date is left alone, so its folder costs nothing after the first
- * start.  Android keeps the app's folder private, so this is how a mod
- * reaches it without a computer. */
+ * start.  A line starting with '-' names a file an older version shipped
+ * that this one does not: it is removed from the installed mod.  Android
+ * keeps the app's folder private, so this is how a mod reaches it without
+ * a computer. */
 static void *asset_bytes(const char *path, size_t *size)
 {
     return SDL_LoadFile(path, size);    /* a relative path: the APK's assets */
@@ -421,10 +423,15 @@ static void install_bundled_mods(const char *profile)
     for (line = strtok_r(list, "\r\n", &save); line != NULL; line = strtok_r(NULL, "\r\n", &save)) {
         char mod[128], src[600], dst[1200], manifest[600];
         const char *slash = strchr(line, '/');
-        size_t len = slash != NULL ? (size_t)(slash - line) : 0, size = 0;
+        size_t len, size = 0;
         void *data;
-        int i, known = 0;
+        int i, known = 0, gone = line[0] == '-';
 
+        if (gone) {
+            line++;
+            slash = strchr(line, '/');
+        }
+        len = slash != NULL ? (size_t)(slash - line) : 0;
         if (len == 0 || len >= sizeof mod || strstr(line, "..") != NULL || line[0] == '#') {
             continue;
         }
@@ -460,6 +467,10 @@ static void install_bundled_mods(const char *profile)
         }
         snprintf(src, sizeof src, "mods/%s", line);
         snprintf(dst, sizeof dst, "%s/mods/%s", profile, line);
+        if (gone) {
+            SDL_RemovePath(dst);    /* no such file is fine */
+            continue;
+        }
         data = asset_bytes(src, &size);
         if (data == NULL) {
             fprintf(stderr, "eidos: bundled mod: %s missing from the APK\n", src);

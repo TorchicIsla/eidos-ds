@@ -2289,7 +2289,6 @@ static void backdrop_draw(void *sys)
  * It applies with either backdrop, under the real-map sizes above, and the
  * game's scale is put back after the draw.
  */
-extern u32 bw_battle_species_at(u32 position);    /* sdk/mod_state.c */
 
 /* Bytes into the texture image space (the slots the 3D engine reads,
  * hw3d.c's copy_slot in the other direction), page by page. */
@@ -2320,15 +2319,40 @@ static void write_texture(u32 addr, const u8 *src, u32 n)
     }
 }
 
+/* McssWork.addWork (0x150): the archive and members the sprite was loaded
+ * from.  A Pokemon's sprites are 20 members of a/0/0/4 a graphics slot (the
+ * species, or a form's slot): the front's from +0, the back's from +9. */
+#define MCSSW_ADD_ARC 0x150u
+#define MCSSW_ADD_TEX 0x154u
+#define MCSSW_LOADED  (1u << 13)    /* McssWork.flags: the resources are in  */
+#define MON_SPRITE_ARC 4u
+
+/* The graphics slot of the Pokemon the McssWork `w` draws, and whether it is
+ * the back; 0 for anything else (a trainer, the substitute, an empty work).
+ * The sprite's own resource says so, whatever the battle's state: a Pokemon
+ * coming out of its ball is drawn before the battle puts it on the field. */
+static u32 sprite_slot(uintptr_t w, int *back)
+{
+    u32 member;
+
+    if ((rd32(w, MCSSW_FLAGS) & MCSSW_LOADED) == 0u || rd32(w, MCSSW_ADD_ARC) != MON_SPRITE_ARC) {
+        return 0u;
+    }
+    member = rd32(w, MCSSW_ADD_TEX);
+    *back = member % 20u >= 9u;
+    return member / 20u;
+}
+
 void __wrap_MCSS_Draw(void *sys)
 {
     uintptr_t ms = (uintptr_t)sys, works = 0;
     int32_t keep[SPRITES_MAX][2], n = 0, i, v;
-    int scaled[SPRITES_MAX];
+    int scaled[SPRITES_MAX], ortho = 0;
 
-    if (gptr_ok(ms) && (rd32(ms, MSYS_FLAGS) & 1u)) {
+    if (gptr_ok(ms)) {
         works = rd32(ms, MSYS_WORKS);
         n = (int32_t)rd32(ms, MSYS_MAX);
+        ortho = (rd32(ms, MSYS_FLAGS) & 1u) != 0u;
     }
     if (!gptr_ok(works) || n <= 0) {
         backdrop_draw(sys);
@@ -2339,34 +2363,32 @@ void __wrap_MCSS_Draw(void *sys)
     }
     for (i = 0; i < n; i++) {
         uintptr_t w = rd32(works, 4u * (uint32_t)i);
-        u32 species;
+        u32 slot;
         float f;
-        int pos;
+        int back = 0;
 
         scaled[i] = 0;
-        if (!gptr_ok(w) || (pos = sprite_pos(w)) < 0 || pos > 5) {
-            continue;
-        }
-        /* the sprites' places: 0 and 1 a single battle's two, 2 to 5 a
-         * double battle's four (the view's A to D, the battle's 0 to 3) */
-        species = bw_battle_species_at((u32)(pos < 2 ? pos : pos - 2));
-        if (species == 0u) {
+        if (!gptr_ok(w) || (slot = sprite_slot(w, &back)) == 0u) {
             continue;
         }
         {
             /* a species a mod gives whole frames: this draw's frame into the
              * sprite's texture (the renderer reads the texture again every
-             * frame); the back runs a little behind the front, so two of
-             * the same never move together */
+             * frame), on every screen that draws it (the battle, the summary,
+             * the Pokedex); the back runs a little behind the front, so two
+             * of the same never move together */
             u32 size = 0, tex = rd32(w, MCSSW_TEX);
-            const u8 *src = bw_sprite_frame(species, (pos & 1) == 0,
-                                            bw_input_frame_number() + ((pos & 1) == 0 ? 44u : 0u), &size);
+            const u8 *src = bw_sprite_frame(slot, back, bw_input_frame_number() + (back ? 44u : 0u), &size);
 
             if (src != NULL && tex != 0xFFFFFFFFu) {
                 write_texture(tex, src, size);
             }
         }
-        f = bw_sprite_scale(species, (pos & 1) == 0);    /* even: the player's side, the back */
+        /* the size: the battle's flat sprites only */
+        if (!ortho || sprite_pos(w) < 0) {
+            continue;
+        }
+        f = bw_sprite_scale(slot, back);
         if (f == 1.0f) {
             continue;
         }

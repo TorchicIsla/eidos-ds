@@ -59,14 +59,18 @@ the game's own size, for the foe's front and for the player's back.
 
     <species> = <front> <back>
 
-    646 = 0.82 0.5      # front a little smaller, back at its own pixels
+    715 = 0.82 0.5      # front a little smaller, back at its own pixels
 
 For a picture bigger than the game's 96 x 96 box (a boss drawn whole): the
 game doubles every back, which would cover the screen, and a front taller
 than about 95 pixels loses its head above the DS's 192-line view. Factors
-are 0.1 to 4; later mods win per species. Read by `sdk/sprite_scale.c`,
-applied around `MCSS_Draw` in `sdk/battle_view.c` (GNU ld builds, as the
-battle backdrop) with either backdrop setting.
+are 0.1 to 4; later mods win per species. The key is the sprite's
+graphics slot in `a/0/0/4` (its members are `slot x 20` on): the species,
+or a form's slot. The sprite is known by the members it was loaded from,
+so the size holds from the first frame it is drawn (a Pokemon coming out
+of its ball, before the battle puts it on the field). Read by
+`sdk/sprite_scale.c`, applied around `MCSS_Draw` in `sdk/battle_view.c`
+(GNU ld builds, as the battle backdrop) with either backdrop setting.
 
 ## sprite_frames.txt
 
@@ -75,14 +79,15 @@ picture the game's parts cannot pose (a wing that bends rather than turns).
 
     <species> = <front file> <back file> <ticks>
 
-    646 = eidos/sprites/646_front.tex eidos/sprites/646_back.tex 4
+    715 = eidos/sprites/715_front.tex eidos/sprites/715_back.tex 4
 
 Each file is frames of the texture the species' `a/0/0/4` member holds (256
 x 128 at 4 bits, 16384 bytes a frame, in the member's palette), shown
 `<ticks>` game frames each; paths are from the mod's folder, `-` for a side
-without frames. In battle, `sdk/battle_view.c` writes the frame into the
-sprite's texture before the draw; elsewhere (the summary, the Pokedex) the
-member's own texture shows. Read by `sdk/sprite_scale.c`.
+without frames. The key is the graphics slot, as in `sprite_scale.txt`.
+`sdk/battle_view.c` writes the frame into the sprite's texture before each
+draw, on every screen that draws it (the battle, the summary, the
+Pokedex). Read by `sdk/sprite_scale.c`.
 
 ## icon_palette.txt
 

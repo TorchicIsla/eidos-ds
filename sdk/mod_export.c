@@ -102,6 +102,7 @@
 #include "types.h"
 #include "mod_state.h"
 #include "save.h"
+#include "dex_data.h"
 
 /* ------------------------------------------------------------------ */
 /* The port's own format                                               */
@@ -188,13 +189,13 @@ typedef char bw_mod_mon_record_is_dc[
 #define BW_MOD_MON_PERSONAL_BASE_HP 0u
 
 /*
- * The last species of the game's own table: Genesect, 649 (Black and
- * White's national dex; 493, Arceus, was the fourth generation's last).  A
- * species above it is not one this game knows, whatever the personal
- * record the cache holds (the cache keeps the last species it loaded, so
- * an unknown id would otherwise answer with the previous one's numbers).
+ * Which ids are species: the game's 1..649 (Black and White's national dex
+ * ends at Genesect) and the ones mods add from 715 (sdk/dex_data.c).  An id
+ * that is no species is not one this game knows, whatever the personal
+ * record the cache holds (the cache keeps the last species it loaded, so an
+ * unknown id would otherwise answer with the previous one's numbers).
+ * bw_dex_species_exists answers it.
  */
-#define BW_MOD_MON_MAX_SPECIES 649u
 
 /*
  * The last item of the game's own table: a/0/2/4 has 627 members, 0..626,
@@ -622,14 +623,14 @@ int bw_mod_mon_export(BwMonRef mon, void *buf, u32 size)
 
 /*
  * Does the game know the species?  The personal record's base HP is not
- * zero for a species the game has, and the species is one of the game's
- * own (the table ends at Genesect).
+ * zero for a species the game has, and the id is a species: the game's
+ * own (to Genesect) or one a mod adds (from 715, bw_dex_species_exists).
  */
 static int species_known(u32 species)
 {
     const struct PersonalData *personal;
 
-    if (species == 0u || species > BW_MOD_MON_MAX_SPECIES) {
+    if (!bw_dex_species_exists(species)) {
         return 0;
     }
     if (POKE_TOOL_GetPersonalData == NULL || POKE_PERSONAL_GetParam == NULL) {
