@@ -557,6 +557,17 @@ int eidos_ui_held(void)
     return g_down;
 }
 
+float eidos_ui_cover_zoom(int w, int h)
+{
+    float a;
+
+    if (w <= 0 || h <= 0) {
+        return 1.0f;
+    }
+    a = (float)w / (float)h * 0.75f;    /* the window's shape over 4:3 */
+    return a >= 1.0f ? a : 1.0f / a;
+}
+
 int eidos_ui_wheel(EidosUiRect r)
 {
     int s = 0;

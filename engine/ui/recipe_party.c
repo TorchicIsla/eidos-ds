@@ -3073,6 +3073,9 @@ static void evolution_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
     view->world_screen = 0;
     view->hide_2d = 1;
     view->spare_world = 1;      /* the party list after it shows the field */
+    /* the scene is drawn for the DS's frame: past it the widened view has
+     * nothing of its own, so it covers the window, cut at the top and bottom */
+    view->zoom = eidos_ui_cover_zoom(c->canvas->w, c->canvas->h);
     if (!g_evo_seen) {
         if (eidos_text_last_window != NULL) {
             (void)eidos_text_last_window(&g_evo_since);  /* printed before the scene: not its */

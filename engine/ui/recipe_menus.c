@@ -6191,6 +6191,9 @@ static void egg_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     g_frame = in->frame;
     view->mode = EIDOS_VIEW_WORLD;
     view->hide_2d = 0;
+    /* the room and the Egg are drawn for the DS's frame: they cover the
+     * window, cut at the top and bottom, rather than stop short of its sides */
+    view->zoom = eidos_ui_cover_zoom(cw, ch);
     if (w == NULL) {
         return;
     }

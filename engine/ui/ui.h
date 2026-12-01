@@ -403,6 +403,12 @@ int  eidos_ui_pointer(int *x, int *y, int *pressed, int *released);
 /* The pointer is held (the left button, a finger, the test script); use
  * this rather than EidosUiFrame.mouse.down, which only sees the mouse. */
 int  eidos_ui_held(void);
+/* The world's zoom (EidosUiView.zoom) at which the DS's 4:3 scene covers a
+ * w x h window edge to edge, cut at the top and bottom (or the sides)
+ * instead of leaving the widened view's sides to what the game never drew:
+ * for a cut scene drawn for the DS's own frame (the evolution, an Egg
+ * hatching).  1.0 for a 4:3 window. */
+float eidos_ui_cover_zoom(int w, int h);
 /* Whether a screen draws its keys' cursor: not while the mouse is the
  * device in use (it moved or clicked since the last key), so the mouse's
  * highlight and the keys' never show two different things. */
