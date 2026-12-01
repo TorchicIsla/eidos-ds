@@ -31,7 +31,9 @@ android {
     namespace = "org.projectholon.eidos"
     compileSdkVersion 35
     defaultConfig {
-        applicationId "org.projectholon.eidos"
+        // the Holon mod's test build: its own app beside the dual-screen one
+        // (holon-boss-private, .github/workflows/android-holon.yml)
+        applicationId "org.projectholon.eidos.holon"
         minSdkVersion 26
         targetSdkVersion 35
         // the game's version (project(eidos VERSION x.y.z) of the top-level

@@ -12,7 +12,7 @@ name: android (dual display)
 
 on:
   push:
-    branches: [dual-display, dual-ui, holon-boss-private]
+    branches: [dual-display, dual-ui]
   workflow_dispatch:
 
 permissions:
