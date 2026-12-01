@@ -273,8 +273,9 @@ uses.
 the checksum), the game's own record checksum (the sum of the record's block
 area has to be the checksum word the record carries, the game's own rule),
 and the species, the moves and the item: a record the game does not know is
-refused, because the game would not be able to read it. The last species of
-the game's table is 649 and the last item is 626.
+refused, because the game would not be able to read it. The species are the
+game's 1 to 649 and those mods add from 715 (`limit.species`, "New species"
+in `docs/game-tables.md`); the last item is 626.
 
 **The record.** The game's own record is a box part of 0x88 bytes and a party
 part of 0x54 bytes, and the two areas are masked with the game's own stream

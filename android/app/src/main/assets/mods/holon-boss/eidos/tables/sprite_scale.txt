@@ -2,4 +2,4 @@
 # (153 x 119, its feet on the ground point): the front a little smaller so
 # its head stays on the DS's view, the back at its own pixels instead of
 # the game's double. (Needs the holon-boss-private eidos build.)
-646 = 0.82 0.5
+715 = 0.82 0.5

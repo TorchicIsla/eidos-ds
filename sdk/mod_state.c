@@ -88,6 +88,7 @@
 #include "mod_v6.h"
 #include "mod_v7.h"
 #include "bw_limits.h"
+#include "dex_data.h"
 #include "mod_context.h"
 #include "overlay.h"
 
@@ -1861,7 +1862,6 @@ extern void *ARC_TOOL_LoadMember(u32 archiveID, u32 memberIdx, u16 heapID)
 extern void POKE_PERSONAL_LoadDataDirect(u32 species, int form, void *dst)
     __attribute__((weak));                                    /* 0x0201ADD0 */
 
-#define BW_SPECIES_MAX      649u
 #define BW_MOVE_MAX         559u
 #define BW_LEARNSET_BYTES   0x68u
 #define BW_EGG_MOVE_ARC     0x7Bu
@@ -1871,7 +1871,8 @@ static s32 state_species_learns(u16 species, u16 form, u16 move, u8 level)
     s32 how = 0;
 
     /* the species data opens with the game (as state_species_value) */
-    if (species == 0u || species > BW_SPECIES_MAX || move == 0u || move > BW_MOVE_MAX ||
+    /* the game's species and those mods add (from 715) */
+    if (!bw_dex_species_exists(species) || move == 0u || move > BW_MOVE_MAX ||
         g_game_data == NULL) {
         return -1;
     }

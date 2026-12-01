@@ -1,0 +1,2 @@
+# In the Unova Pokedex, after Genesect.
+715 = unova

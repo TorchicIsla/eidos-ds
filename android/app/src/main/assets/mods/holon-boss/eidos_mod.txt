@@ -1,9 +1,10 @@
-# The Project Holon dragon: a secret legendary (placeholder build).
-name        = Project Holon Dragon
-description = The Project Holon mascot dragon as a legendary. For now it takes Kyurem's place and joins your party in the third slot.
-author      = TorchicIsla (art: Project Holon / Oukill, with permission)
-version     = 0.2.2
-api         = 7
-code        = holon.wasm
-state       = holon_boss
-order       = 50
+# The Project Holon dragon: a legendary of its own, #715.
+name          = Project Holon Dragon
+description   = HOLON, the Whole Pokemon: the Project Holon dragon as a new legendary (#715, Dragon/Ice). Joins your party in the third slot.
+author        = TorchicIsla (art: Project Holon / Oukill, with permission)
+version       = 0.4.0
+api           = 7
+code          = holon.wasm
+state         = holon_boss
+order         = 50
+limit.species = 715
