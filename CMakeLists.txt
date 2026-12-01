@@ -3310,6 +3310,7 @@ endif()
 if(NOT MSVC AND NOT APPLE AND EIDOS_BOOT AND TARGET eidos_platform)
     target_sources(eidos_boot PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/sdk/battle_view.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sprite_scale.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_place.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_spots.c
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/world/bmap_gimmick.c

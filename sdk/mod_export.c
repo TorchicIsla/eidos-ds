@@ -188,12 +188,13 @@ typedef char bw_mod_mon_record_is_dc[
 #define BW_MOD_MON_PERSONAL_BASE_HP 0u
 
 /*
- * The last species of the game's own table: Arceus, 493.  A species above
- * it is not one this game knows, whatever the personal record the cache
- * holds (the cache keeps the last species it loaded, so an unknown id
- * would otherwise answer with the previous one's numbers).
+ * The last species of the game's own table: Genesect, 649 (Black and
+ * White's national dex; 493, Arceus, was the fourth generation's last).  A
+ * species above it is not one this game knows, whatever the personal
+ * record the cache holds (the cache keeps the last species it loaded, so
+ * an unknown id would otherwise answer with the previous one's numbers).
  */
-#define BW_MOD_MON_MAX_SPECIES 493u
+#define BW_MOD_MON_MAX_SPECIES 649u
 
 /*
  * The last item of the game's own table: a/0/2/4 has 627 members, 0..626,
@@ -622,7 +623,7 @@ int bw_mod_mon_export(BwMonRef mon, void *buf, u32 size)
 /*
  * Does the game know the species?  The personal record's base HP is not
  * zero for a species the game has, and the species is one of the game's
- * own (the table ends at Arceus).
+ * own (the table ends at Genesect).
  */
 static int species_known(u32 species)
 {
