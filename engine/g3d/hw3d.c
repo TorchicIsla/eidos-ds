@@ -613,6 +613,10 @@ static u32 g_n_store, g_cap_store;
 
 #define TEX_STORE_MAX 512u
 
+/* How many times the store was wiped whole (g3d_hw_store_wipes): a debug
+ * count, to line a wipe up with a hitch or a flicker on the device. */
+static u32 g_store_wipes;
+
 static u64 hash_bytes(const u8 *p, size_t n, u64 h)
 {
     while (n >= 8u) {
@@ -805,6 +809,7 @@ static void cache_clear(void)
     g_hw.n_cache = 0;
     if (g_n_store > TEX_STORE_MAX) {
         store_clear();     /* between frames: nothing borrows from it now */
+        g_store_wipes++;
     }
 }
 
@@ -2089,6 +2094,11 @@ u32 g3d_hw_frame_scale(void)
 const u8 *g3d_hw_frame(void)
 {
     return g_hw.have_frame ? g_hw.front.rgba : NULL;
+}
+
+u32 g3d_hw_store_wipes(void)
+{
+    return g_store_wipes;
 }
 
 u32 g3d_hw_frame_count(void)

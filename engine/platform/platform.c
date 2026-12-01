@@ -3151,6 +3151,9 @@ int eidos_platform_lower_mouse(EidosPlatform *p, struct EidosUiMouse *m, int *w,
     return 1;
 }
 
+/* engine/g3d/hw3d.c; weak: builds without the 3D module link too */
+extern u32 g3d_hw_store_wipes(void) __attribute__((weak));
+
 /* The debug overlay's lines for this frame (NULL: off). */
 static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
 {
@@ -3179,6 +3182,18 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
         eidos_ui_dual_note("lower shows %s (scene %s)", modes[mode < 0 || mode > 2 ? 0 : mode], eidos_ui_scene_name());
         p->dbg_mode = mode;
     }
+    {
+        /* the 3D's decoded textures dropped all at once (engine/g3d/hw3d.c):
+         * noted with the time, to line up with a flicker on video */
+        static u32 wipes_seen;
+        u32 wipes = g3d_hw_store_wipes != NULL ? g3d_hw_store_wipes() : 0u;
+
+        if (wipes != wipes_seen) {
+            eidos_ui_dual_note("3D textures wiped (#%u) at %u.%us, scene %s", (unsigned)wipes,
+                               (unsigned)(now / 1000u), (unsigned)(now % 1000u / 100u), eidos_ui_scene_name());
+            wipes_seen = wipes;
+        }
+    }
     if (!p->dbg_on) {
         return NULL;
     }
@@ -3206,13 +3221,14 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
              "second %dx%d  lower: %s\n"
              "canvas %dx%d k%d  gen %u\n"
              "finger %d,%d %s  stylus %s\n"
-             "layout %d  swap %d  dual_ui %s\n"
+             "layout %d  swap %d  dual_ui %s  tex wipes %u\n"
              "ms %.1f a frame, each part (ms):\n%s",
              eidos_ui_scene_name(), (unsigned)(p->dbg_fps10 / 10), (unsigned)(p->dbg_fps10 % 10),
              w2, h2, modes[mode < 0 || mode > 2 ? 0 : mode],
              lc != NULL ? lc->w : 0, lc != NULL ? lc->h : 0, lc != NULL ? lc->k : 0, lc != NULL ? (unsigned)lc->generation : 0u,
              p->lm_x, p->lm_y, p->lm_down ? "down" : "up", p->touch_down ? "down" : "up",
              (int)p->layout, p->swap, eidos_ui_lower_available() ? "on" : "off",
+             (unsigned)(g3d_hw_store_wipes != NULL ? g3d_hw_store_wipes() : 0u),
              (double)wall, parts);
     return p->dbg_text;
 }
