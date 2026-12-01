@@ -3,8 +3,8 @@
  * (engine/platform/plat_dual.h, sdk/wasm_host.h's dual_*).
  *
  * Android: the activity shows a Presentation on the second display
- * (android/.../DualScreen.java) holding one SurfaceView in the DS screen's
- * shape, and hands its Surface here (nativeDualSurface).  The presenter
+ * (android/.../DualScreen.java) holding one SurfaceView filling that
+ * display, and hands its Surface here (nativeDualSurface).  The presenter
  * draws the second display's picture into a framebuffer of its own with
  * the game's context, on the window's surface as always (dual_post); here
  * it is read into one of two pixel buffers, the other one (last frame's,

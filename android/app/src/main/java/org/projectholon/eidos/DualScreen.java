@@ -137,18 +137,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
             super(context, display);
         }
 
-        /* the DS screen's shape (256 x 192), as large as fits the display */
+        /* The whole display (the Thor's is 1240 x 1080, not the DS's 4:3):
+         * the game fits the DS's own lower screen inside it, centred
+         * (platform.c dual_fit, touches through dual_point), and the
+         * interface's lower canvas takes all of it. */
         private static FrameLayout.LayoutParams fit(android.graphics.Point size) {
-            int w, h;
-
-            if ((long) size.x * 192 <= (long) size.y * 256) {
-                w = size.x;
-                h = size.x * 192 / 256;
-            } else {
-                h = size.y;
-                w = size.y * 256 / 192;
-            }
-            return new FrameLayout.LayoutParams(Math.max(1, w), Math.max(1, h), Gravity.CENTER);
+            return new FrameLayout.LayoutParams(Math.max(1, size.x), Math.max(1, size.y), Gravity.CENTER);
         }
 
         /* The display changed (Android says so for its brightness, refresh
@@ -179,7 +173,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
             android.graphics.Point size = new android.graphics.Point();
 
             view = new SurfaceView(getContext());
-            /* centred on black: the game copies its picture in at this size */
+            /* the display's size: the game copies its picture in at this size */
             getDisplay().getRealSize(size);
             laidOut.set(size.x, size.y);
             root.setBackgroundColor(Color.BLACK);

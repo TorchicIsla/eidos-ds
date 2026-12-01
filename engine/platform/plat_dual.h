@@ -4,7 +4,7 @@
  *
  * SDL gives the game one window.  On Android the host program opens the
  * second display itself (android/.../DualScreen.java shows a Presentation
- * there, sized to the DS screen's shape), and the presenter draws its
+ * there, filling that display), and the presenter draws its
  * picture into a framebuffer of its own, never leaving the window's
  * surface; the host reads it back (a frame late, through two pixel
  * buffers) and copies it to the second display's window:
