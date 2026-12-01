@@ -179,6 +179,23 @@ struct PokemonParam *POKEPARTY_GetMember(struct Party *party, u32 pos)
     return (struct PokemonParam *)&g_record;
 }
 
+/* The Pokedex: a Pokemon given to the player is registered as caught. */
+struct ZukanSave;
+static int g_registered;
+static u32 g_registered_species;
+static char g_dex;
+struct ZukanSave *ZUKAN_SAVE_GetFromGameData(void *gameData)
+{
+    (void)gameData;
+    return (struct ZukanSave *)&g_dex;
+}
+
+void ZUKAN_SAVE_RegisterCaught(struct ZukanSave *pZukan, void *pMon)
+{
+    g_registered += pZukan == (struct ZukanSave *)&g_dex;
+    g_registered_species = pMon != NULL ? g_species : 0u;   /* the stand-in record's species */
+}
+
 u32 POKEPARTY_Add(struct Party *party, const struct PokemonParam *member)
 {
     (void)party;
@@ -358,9 +375,12 @@ int main(void)
     written = bw_mod_mon_pack(buf, (u32)sizeof(buf), &g_record);
     BW_REQUIRE("the form is written", written > 0);
     g_added_times = 0;
+    g_registered = 0;
     rc = bw_mod_mon_import(buf, (u32)written, &out);
     BW_CHECK_EQ("the import takes it", (long)rc, 0);
     BW_CHECK_EQ("and the game is given it", g_added_times, 1);
+    BW_CHECK_EQ("and the Pokedex has it as caught", g_registered, 1);
+    BW_CHECK_EQ("its species", (long)g_registered_species, 646);
 
     printf("a species the game does not know\n");
     g_species = T_LAST_SPECIES + 1u;

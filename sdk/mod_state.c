@@ -303,6 +303,8 @@ extern struct ZukanSave *ZUKAN_SAVE_GetFromGameData(void *gameData)
     __attribute__((weak));                                    /* 0x0200CA1C */
 extern u32 ZUKAN_SAVE_IsCaught(struct ZukanSave *pZukan, u16 species)
     __attribute__((weak));                                    /* 0x0200CED4 */
+extern void ZUKAN_SAVE_RegisterCaught(struct ZukanSave *pZukan, void *pMon)
+    __attribute__((weak));                                    /* sdk/dex_save.c */
 
 /* The badges and the money: src/game/arm9/beacon.c. */
 extern void *GAME_DATA_GetMiscSave(struct GameData *gameData)
@@ -779,6 +781,13 @@ static int state_party_set(BwMonRef mon, u32 field, u32 value)
         return -1;
     }
     POKE_TOOL_SetPartyValue(member, field, value);
+    /* A Pokemon a mod turns into another species is in the Pokedex as
+     * caught, as the game has one that evolves (the new species registered
+     * as caught): its own record says which species, form and colours. */
+    if (field == BW_MON_FIELD_SPECIES && ZUKAN_SAVE_RegisterCaught != NULL &&
+        ZUKAN_SAVE_GetFromGameData != NULL && g_game_data != NULL) {
+        ZUKAN_SAVE_RegisterCaught(ZUKAN_SAVE_GetFromGameData(g_game_data), member);
+    }
     return 0;
 }
 
