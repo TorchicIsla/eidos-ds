@@ -127,7 +127,7 @@ struct EidosPlatform {
     int dbg_mode;                   /* what the second display showed: 0 DS, 1 card, 2 interface */
     u64 dbg_t0;
     u32 dbg_frames, dbg_fps10;
-    char dbg_text[512];
+    char dbg_text[640];
     int touch_down;                 /* the stylus, bottom-screen pixels      */
     int touch_x, touch_y;
 
@@ -3159,6 +3159,7 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
     u64 now = SDL_GetTicks();
     static const char *const modes[4] = { "DS screen", "card", "interface", "held" };
     float avg[EIDOS_PROF_COUNT], wall = 0.f;
+    char parts[200];
 
     if (env < 0) {
         const char *e = getenv("EIDOS_DUAL_DEBUG");
@@ -3186,6 +3187,19 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
         eidos_prof_enable(60);
     }
     eidos_prof_last(avg, &wall);
+    {
+        /* every part that took 0.2 ms or more, three to a line */
+        int i, n = 0, len = 0;
+
+        parts[0] = '\0';
+        for (i = 0; i < EIDOS_PROF_COUNT && len < (int)sizeof parts - 24; i++) {
+            if (avg[i] >= 0.2f) {
+                len += snprintf(parts + len, sizeof parts - (size_t)len, "%s%s %.1f",
+                                n == 0 ? " " : (n % 3 == 0 ? "\n " : "  "), eidos_prof_name(i), (double)avg[i]);
+                n++;
+            }
+        }
+    }
     snprintf(p->dbg_text, sizeof p->dbg_text,
              "DUAL DEBUG (3 taps top-left: off)\n"
              "scene %s  fps %u.%u\n"
@@ -3193,16 +3207,13 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
              "canvas %dx%d k%d  gen %u\n"
              "finger %d,%d %s  stylus %s\n"
              "layout %d  swap %d  dual_ui %s\n"
-             "ms %.1f: game %.1f step %.1f ui %.1f 3d %.1f\n"
-             "  glread %.1f present %.1f dual %.1f wait %.1f",
+             "ms %.1f a frame, each part (ms):\n%s",
              eidos_ui_scene_name(), (unsigned)(p->dbg_fps10 / 10), (unsigned)(p->dbg_fps10 % 10),
              w2, h2, modes[mode < 0 || mode > 2 ? 0 : mode],
              lc != NULL ? lc->w : 0, lc != NULL ? lc->h : 0, lc != NULL ? lc->k : 0, lc != NULL ? (unsigned)lc->generation : 0u,
              p->lm_x, p->lm_y, p->lm_down ? "down" : "up", p->touch_down ? "down" : "up",
              (int)p->layout, p->swap, eidos_ui_lower_available() ? "on" : "off",
-             (double)wall, (double)avg[EIDOS_PROF_GAME], (double)avg[EIDOS_PROF_STEP], (double)avg[EIDOS_PROF_UI],
-             (double)avg[EIDOS_PROF_G3D], (double)avg[EIDOS_PROF_GLREAD], (double)avg[EIDOS_PROF_PRESENT],
-             (double)avg[EIDOS_PROF_DUAL], (double)avg[EIDOS_PROF_WAIT]);
+             (double)wall, parts);
     return p->dbg_text;
 }
 

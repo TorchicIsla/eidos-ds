@@ -21,6 +21,11 @@ static const char *const k_names[EIDOS_PROF_COUNT] = {
 };
 static float g_last_avg[EIDOS_PROF_COUNT], g_last_wall;
 
+const char *eidos_prof_name(int phase)
+{
+    return phase >= 0 && phase < EIDOS_PROF_COUNT ? k_names[phase] : "?";
+}
+
 void eidos_prof_last(float avg[EIDOS_PROF_COUNT], float *wall)
 {
     int i;

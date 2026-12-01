@@ -47,6 +47,8 @@ void eidos_prof_frame(unsigned long long frame_no);
 /* The last full window's average milliseconds of each phase (avg[phase]),
  * and of the whole frame (*wall); 0 before the first window ends. */
 void eidos_prof_last(float avg[EIDOS_PROF_COUNT], float *wall);
+/* A phase's short name ("step", "g3d", ...). */
+const char *eidos_prof_name(int phase);
 
 /*
  * The benchmark (--bench FILE): every frame after the first `skip` is
