@@ -886,14 +886,27 @@ static void party_mon_fill(const PartyView *v, int i, const EidosUiFrame *in, in
 /* Two displays (ui.h): the whole party in the detail panel's room, on a
  * turning ring: the chosen one at the front, in its colours and its idle
  * loop; the others behind it in greys, smaller as they stand further back.
- * The ring turns, eased, to bring the chosen one round. */
+ * The ring turns, eased, to bring the chosen one round.
+ *
+ * Everything stays inside its room (x, y, w, h): the chosen one is drawn at
+ * 2x only where 2x fits under the panel's top, and what still reaches past
+ * the room is clipped.  The ring starts still on the chosen one each time
+ * the screen opens or the party's size changes, and it eases by the game's
+ * frames, so its pace does not follow how often the screen is drawn. */
 static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in, int entry, int at, int x, int y,
                        int w, int h)
 {
-    static float rot = -1.f;
+    static float rot = 0.f;
+    static int last_n = -1;
+    static u32 last_frame;
     int slot[6], n = 0, i, k, sel = -1, order[6], cnt;
-    float d[6], tgt;
+    u32 steps;
+    float d[6], tgt, keep;
+    EidosUiRect saved;
 
+    if (w <= 0 || h <= 0) {
+        return;
+    }
     for (i = 0; i < 6; i++) {
         if (plate_mon(v, i) != NULL) {
             if (i == at) {
@@ -905,14 +918,24 @@ static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in
     if (n == 0 || sel < 0) {
         return;
     }
-    /* the turn: the shortest way round to the chosen one */
-    tgt = (float)sel;
-    if (rot < 0.f) {
-        rot = tgt;
+    /* the game's frames since the ring was last drawn: more than a few
+     * (or none counted yet, or another party) means the screen is new */
+    steps = in->frame - last_frame;
+    if (last_n != n || steps > 8u) {
+        rot = (float)sel;
+        steps = 0;
     }
+    last_n = n;
+    last_frame = in->frame;
+    /* the turn: the shortest way round to the chosen one, 18 % of what is
+     * left each game frame */
+    tgt = (float)sel;
     while (tgt - rot > n / 2.f) tgt -= (float)n;
     while (rot - tgt > n / 2.f) tgt += (float)n;
-    rot += (tgt - rot) * 0.18f;
+    for (keep = 1.f; steps > 0; steps--) {
+        keep *= 0.82f;
+    }
+    rot = tgt + (rot - tgt) * keep;
     if (rot - tgt < 0.01f && tgt - rot < 0.01f) {
         rot = tgt;
     }
@@ -933,21 +956,29 @@ static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in
         }
         order[j] = t;
     }
-    k = h >= 150 ? 2 : 1;
+    ui_push(c, 0, 0, &saved);
+    ui_clip(c, x, y, w, h);
     for (cnt = 0; cnt < n; cnt++) {
-        int idx = order[cnt], front = idx == sel && d[idx] > 0.9f;
+        int idx = order[cnt];
         float a = ((float)idx - rot) * 6.2831853f / (float)n;
-        int cx = x + w / 2 + (n > 1 ? (int)(sinf(a) * (float)w * 0.36f) : 0);
+        /* two: the one behind steps aside, not hidden behind the chosen one */
+        int side = n == 2 ? (int)((1.f - d[idx]) * (float)w * 0.18f) : 0;
+        int cx = x + w / 2 + side + (n > 1 ? (int)(sinf(a) * (float)w * 0.36f) : 0);
         int foot = y + h - 6 - (n > 1 ? (int)((1.f - d[idx]) * (float)h * 0.30f) : 0);
         UiPartyMon pm;
         char nick[40], note[32];
         const UiImage *im;
-        int kk = front ? k : 1, iw, ih;
+        int kk = 1, iw, ih;
 
         party_mon_fill(v, slot[idx], in, idx == sel, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
         im = pm.front != NULL ? pm.front : pm.icon;
         if (im == NULL) {
             continue;
+        }
+        /* the chosen one at 2x from the moment it is chosen, where 2x fits */
+        k = h - 6 - 2 * im->h >= 0 ? 2 : 1;     /* by the front's foot: no change mid-turn */
+        if (idx == sel) {
+            kk = k;
         }
         iw = im->w * kk;
         ih = im->h * kk;
@@ -961,6 +992,7 @@ static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in
             ui_image_gray(c, cx - iw / 2, foot - ih, im, kk, 110 + (int)(d[idx] * 90.f));
         }
     }
+    ui_pop(c, 0, 0, &saved);
 }
 
 static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -1291,11 +1323,15 @@ static void party_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             char nick[40], note[32];
 
             party_mon_fill(&v, at, in, 1, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
-            /* its cry when the choice moves to it (not as the screen opens) */
-            if (g_detail_at >= 0 && g_detail_at != at && pm.species > 0 && pm.level > 0) {
-                eidos_ui_cry((u32)pm.species);
+            /* its cry when the choice moves to it (not as the screen opens);
+             * on the second display, once the finger lets go, not for every
+             * plate it slides across */
+            if (!(split && eidos_ui_held())) {
+                if (g_detail_at >= 0 && g_detail_at != at && pm.species > 0 && pm.level > 0) {
+                    eidos_ui_cry((u32)pm.species);
+                }
+                g_detail_at = at;
             }
-            g_detail_at = at;
             if (split) {
                 /* the panel without its single picture; the ring in its room */
                 pm.front = NULL;
