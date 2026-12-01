@@ -1,0 +1,25 @@
+# Mods inside this APK (host/main.c, install_bundled_mods): each mod's eidos_mod.txt last.
+holon-boss/a/0/0/4/12920
+holon-boss/a/0/0/4/12922
+holon-boss/a/0/0/4/12924
+holon-boss/a/0/0/4/12925
+holon-boss/a/0/0/4/12926
+holon-boss/a/0/0/4/12927
+holon-boss/a/0/0/4/12928
+holon-boss/a/0/0/4/12929
+holon-boss/a/0/0/4/12931
+holon-boss/a/0/0/4/12933
+holon-boss/a/0/0/4/12934
+holon-boss/a/0/0/4/12935
+holon-boss/a/0/0/4/12936
+holon-boss/a/0/0/4/12937
+holon-boss/a/0/0/4/12938
+holon-boss/a/0/0/4/12939
+holon-boss/a/0/0/7/1299
+holon-boss/eidos/sprites/646_back.tex
+holon-boss/eidos/sprites/646_front.tex
+holon-boss/eidos/tables/icon_palette.txt
+holon-boss/eidos/tables/sprite_frames.txt
+holon-boss/eidos/tables/sprite_scale.txt
+holon-boss/holon.wasm
+holon-boss/eidos_mod.txt

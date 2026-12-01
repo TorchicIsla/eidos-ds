@@ -1,0 +1,9 @@
+# The Project Holon dragon: a secret legendary (placeholder build).
+name        = Project Holon Dragon
+description = The Project Holon mascot dragon as a legendary. For now it takes Kyurem's place and joins your party in the third slot.
+author      = TorchicIsla (art: Project Holon / Oukill, with permission)
+version     = 0.2.1
+api         = 7
+code        = holon.wasm
+state       = holon_boss
+order       = 50

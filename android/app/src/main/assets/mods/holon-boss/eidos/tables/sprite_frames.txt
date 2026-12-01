@@ -1,0 +1,3 @@
+# The idle, frame by frame (32 frames, 4 game frames each): the wing folds
+# and opens, the body settles, the head and tail follow, one blink.
+646 = eidos/sprites/646_front.tex eidos/sprites/646_back.tex 4
