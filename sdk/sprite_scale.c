@@ -55,6 +55,7 @@ typedef struct {
     u16 ticks;
     u8 *data[2];                    /* front, back */
     u32 frames[2];
+    s32 shut[2];                    /* the frame with the eyes shut, or -1 */
 } FrameRow;
 
 static FrameRow g_frames[SCALE_ROWS_MAX];
@@ -170,9 +171,10 @@ static void read_frames_root(const char *root)
     while (fgets(line, (int)sizeof(line), f) != NULL) {
         char *hash = strchr(line, '#'), *p = line;
         unsigned long species, ticks;
+        long shut_front = -1, shut_back = -1;
         FrameRow row;
         u32 i;
-        char extra;
+        char extra, *eyes;
 
         n++;
         if (hash != NULL) {
@@ -184,9 +186,19 @@ static void read_frames_root(const char *root)
         if (*p == '\0' || *p == '\r' || *p == '\n') {
             continue;
         }
+        /* an optional `eyes=<front frame>,<back frame>` at the end: the frame
+         * shown while the game shuts the Pokemon's eyes (asleep) */
+        if ((eyes = strstr(p, "eyes=")) != NULL) {
+            if (sscanf(eyes, "eyes=%ld,%ld %c", &shut_front, &shut_back, &extra) != 2 ||
+                shut_front < -1 || shut_back < -1) {
+                fprintf(stderr, "eidos: %s:%u: expected `eyes=<front frame>,<back frame>` (-1 for none)\n", path, n);
+                continue;
+            }
+            *eyes = '\0';
+        }
         if (sscanf(p, "%lu = %255s %255s %lu %c", &species, front, back, &ticks, &extra) != 4 ||
             species == 0ul || species >= SCALE_SPECIES_MAX || ticks == 0ul || ticks > 600ul) {
-            fprintf(stderr, "eidos: %s:%u: expected `<species> = <front file> <back file> <ticks 1..600>`\n", path, n);
+            fprintf(stderr, "eidos: %s:%u: expected `<species> = <front file> <back file> <ticks 1..600> [eyes=<front frame>,<back frame>]`\n", path, n);
             continue;
         }
         memset(&row, 0, sizeof row);
@@ -194,6 +206,8 @@ static void read_frames_root(const char *root)
         row.ticks = (u16)ticks;
         row.data[0] = read_file(root, front, &row.frames[0]);
         row.data[1] = read_file(root, back, &row.frames[1]);
+        row.shut[0] = (s32)shut_front;
+        row.shut[1] = (s32)shut_back;
         for (i = 0; i < g_nframes; i++) {       /* a later mod wins */
             if (g_frames[i].species == row.species) {
                 free(g_frames[i].data[0]);
@@ -241,7 +255,7 @@ float bw_sprite_scale(u32 species, int back)
     return 1.0f;
 }
 
-const u8 *bw_sprite_frame(u32 species, int back, u32 tick, u32 *size)
+const u8 *bw_sprite_frame(u32 species, int back, u32 tick, int eyes_shut, u32 *size)
 {
     u32 i, side = back ? 1u : 0u;
 
@@ -251,6 +265,11 @@ const u8 *bw_sprite_frame(u32 species, int back, u32 tick, u32 *size)
     for (i = 0; i < g_nframes; i++) {
         if (g_frames[i].species == species && g_frames[i].data[side] != NULL) {
             u32 k = (tick / g_frames[i].ticks) % g_frames[i].frames[side];
+
+            if (eyes_shut && g_frames[i].shut[side] >= 0 &&
+                (u32)g_frames[i].shut[side] < g_frames[i].frames[side]) {
+                k = (u32)g_frames[i].shut[side];
+            }
 
             if (size != NULL) {
                 *size = FRAME_BYTES;

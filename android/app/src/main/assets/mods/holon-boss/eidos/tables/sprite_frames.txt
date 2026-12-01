@@ -1,4 +1,6 @@
 # The idle, frame by frame (32 frames, 4 game frames each): the wing folds
 # and opens, the body settles, the head and tail follow, one blink.  Plays
-# in battle, on the summary and in the Pokedex.
-715 = eidos/sprites/715_front.tex eidos/sprites/715_back.tex 4
+# in battle, on the summary and in the Pokedex, at the game's own pace for
+# the sprite (slowed, or held still, by the battle as any idle is).
+# Asleep, it holds frame 3, the blink: its eyes shut.
+715 = eidos/sprites/715_front.tex eidos/sprites/715_back.tex 4 eyes=3,3
