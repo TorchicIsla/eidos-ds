@@ -428,6 +428,9 @@ typedef struct MenuIcon {
 } MenuIcon;
 
 static MenuIcon g_icons[8];         /* by button id                         */
+/* The X menu's buttons as last seen open, a bit per button id (0: not
+ * seen yet), for the quick bar on a second display (quick_bar). */
+static u32 g_menu_has;
 
 /* The button's picture: the game draws it as sprites over the button's
  * plate (a BG), so the bottom screen's OBJ layer alone (objs, from
@@ -847,6 +850,14 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             btn_of[n] = (int)id;
             n++;
         }
+    }
+    if (ready && n > 0) {
+        u32 has = 0;
+
+        for (i = 0; i < n; i++) {
+            has |= 1u << btn_of[i];
+        }
+        g_menu_has = has;
     }
     /* The menu opens on the entry used last (the first one, POKEMON, when
      * there is none yet), its cursor shown. */
@@ -1273,8 +1284,16 @@ static void menu_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (ready) {
         /* the style chooser's preview goes on to the party or the Bag (ui.c);
          * the ask is taken when the menu can act on it */
-        int want = eidos_ui_try_menu_want();
+        int want = eidos_ui_try_menu_want(), qb = 0;
 
+        /* the field's quick bar (second display): the button it was
+         * opened for, and the Bag's pocket after it */
+        if (want == 0 && eidos_ui_take_intent(EIDOS_UI_INTENT_MENU_BUTTON, &qb)) {
+            want = qb & 0xFF;
+            if ((qb >> 8) > 0) {
+                eidos_ui_set_intent(EIDOS_UI_INTENT_BAG_POCKET, (qb >> 8) - 1, 300);
+            }
+        }
         for (i = 0; want > 0 && i < n; i++) {
             if (btn_of[i] == want) {
                 click_slot = slot_of[i];
@@ -2711,7 +2730,10 @@ static void field_stick(EidosUiCtx *c, const EidosUiFrame *in, int top, int bloc
                2 * STICK_KNOB + 1, UI_NONE, UI_WHITE, 230);
 }
 
-static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+static int g_qb_shown;              /* the field ran far enough for the quick bar */
+static int g_qb_idle;               /* ... and its buttons may act               */
+
+static void field_run_main(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     FieldNow f;
     int cw = c->canvas->w, ch = c->canvas->h;
@@ -2747,6 +2769,7 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         }
         return;
     }
+    g_qb_shown = 1;                     /* the field runs: its quick bar below */
     {
         /* EIDOS_UI_FIELD_CGEAR=<frame>: the C-GEAR button is clicked at
          * that frame (scripted runs have no pointer) */
@@ -3157,6 +3180,154 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     if (use_item) {
         eidos_ui_press(BW_KEY_Y, 10);
     }
+    /* nothing going on and the bar settled: the quick bar's buttons work */
+    g_qb_idle = !open_menu && !(st_bar & EIDOS_UI_CLICK) && !use_item &&
+                !(GAMESYSTEM_IsEventActive != NULL && GAMESYSTEM_IsEventActive(f.gs) != 0) &&
+                in->frame - g_menu_last_frame > 90u;
+}
+
+/*
+ * The quick bar (Dual screen, Harmonia and Plasma): with nothing open on
+ * the field, the second display shows the game's own lower screen (the
+ * C-Gear, or the panel from before it) at its own size on the left, still
+ * played with the finger, and a column of the theme's menu tiles on the
+ * right: POKEMON, POKEDEX and BAG open those apps the way the X menu does
+ * (its button, pressed for us once it is up: EIDOS_UI_INTENT_MENU_BUTTON),
+ * Map opens the Bag on the key items (where the Town Map is), Menu is X.
+ * A button the X menu did not have when last seen (no Pokedex yet) is left
+ * out.  While something goes on (a talk, a scene, the bar sliding) the
+ * tiles are dimmed and take no taps.  Kosmos (no field_menu_button) keeps
+ * the game's lower screen whole, as before.
+ */
+static void quick_bar(EidosUiCtx *c, const EidosUiFrame *in, int idle)
+{
+    enum { QB_PARTY, QB_DEX, QB_BAG, QB_MAP, QB_MENU, QB_N };
+    static const int menu_id[QB_N] = { 1, 2, 3, 3, 0 };
+    static const u8 msg_of[4] = { 7, 2, 1, 3 };
+    static const char *const dflt[QB_N] = { "POKeMON", "POKeDEX", "BAG", "Map", "Menu" };
+    const UiThemeOps *theme = ui_theme_active();
+    const int sw = 256, sh = 192, m = 6;
+    int cw, ch, sx, sy, n = 0, i, mx, my, which = -1, bx0, by0;
+    int shown[QB_N];
+    char label[QB_N][40];
+    UiFieldMenuLayout l;
+    EidosUiRect r;
+
+    if (!eidos_ui_dual_ui || theme->field_menu_button == NULL || theme->field_menu_layout == NULL ||
+        in->screen_rgba[1] == NULL || !eidos_ui_lower_available() || !eidos_ui_lower_begin()) {
+        return;
+    }
+    cw = c->canvas->w;
+    ch = c->canvas->h;
+    for (i = 0; i < QB_N; i++) {
+        int id = menu_id[i];
+
+        if (id != 0 && i != QB_MAP && g_menu_has != 0 && !(g_menu_has & (1u << id))) {
+            continue;
+        }
+        label[n][0] = '\0';
+        if (i <= QB_BAG) {
+            msg_text(34, msg_of[id], label[n], 40);
+        }
+        if (label[n][0] == '\0') {
+            snprintf(label[n], 40, "%s", ui_tr(dflt[i]));
+        }
+        shown[n++] = i;
+    }
+    /* the tiles where the theme puts the X menu's (Harmonia: a column at
+     * the right; Plasma: a band along the bottom), the game's screen in
+     * the room they leave */
+    memset(&l, 0, sizeof l);
+    l.w = cw;
+    l.h = ch;
+    l.n = n;
+    theme->field_menu_layout(&l);
+    bx0 = cw;
+    by0 = ch;
+    for (i = 0; i < n; i++) {
+        bx0 = l.btn[i].x < bx0 ? l.btn[i].x : bx0;
+        by0 = l.btn[i].y < by0 ? l.btn[i].y : by0;
+    }
+    if (by0 > ch / 2) {
+        sx = (cw - sw) / 2;
+        sy = (by0 - 8 - sh) / 2;            /* above the band              */
+    } else {
+        sx = (bx0 - sw) / 2;                /* left of the column          */
+        sy = (ch - sh) / 2;
+    }
+    if (sx < m || sy < m - 2 || n == 0) {
+        eidos_ui_lower_end();               /* no room: the game's screen whole */
+        return;
+    }
+    ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
+    if (theme->field_menu_backdrop != NULL) {
+        theme->field_menu_backdrop(c, &l);
+    }
+
+    /* the game's lower screen, framed as the sheets are, and the stylus */
+    ui_fill(c, sx - 3, sy - 3, sw + 6, sh + 6, UI_EDGE, 255);
+    ui_fill(c, sx - 2, sy - 2, sw + 4, sh + 4, UI_CYAN, 255);
+    ui_fill(c, sx - 1, sy - 1, sw + 2, sh + 2, UI_INK, 255);
+    ui_blit_screen(c, sx, sy, in->screen_rgba[1], 0, 0, sw, sh, 1, 0);
+    r.x = sx;
+    r.y = sy;
+    r.w = sw;
+    r.h = sh;
+    (void)eidos_ui_hit(r);
+    if (eidos_ui_held() && eidos_ui_mouse_pos(&mx, &my) && mx >= sx && my >= sy &&
+        mx < sx + sw && my < sy + sh) {
+        eidos_ui_tap(mx - sx, my - sy, 2);
+    }
+
+    /* the tiles */
+    for (i = 0; i < n; i++) {
+        int k = shown[i], st = idle ? eidos_ui_hit(l.btn[i]) : 0;
+        const MenuIcon *mi = menu_id[k] != 0 && k != QB_MAP ? &g_icons[menu_id[k]] : NULL;
+        UiImage im;
+
+        if (mi != NULL && mi->ok) {
+            im.w = mi->w;
+            im.h = mi->h;
+            im.rgba = mi->px;
+        }
+        theme->field_menu_button(c, l.btn[i].x, l.btn[i].y, l.btn[i].w, l.btn[i].h, label[i],
+                                 mi != NULL && mi->ok ? &im : NULL, (st & EIDOS_UI_HOVER) ? 2 : 0);
+        if (!idle) {
+            ui_fill(c, l.btn[i].x, l.btn[i].y, l.btn[i].w, l.btn[i].h, 0x000000u, 150);
+        }
+        if (st & EIDOS_UI_CLICK) {
+            which = k;
+        }
+    }
+    eidos_ui_lower_end();
+
+    switch (which) {
+    case QB_PARTY:
+    case QB_DEX:
+    case QB_BAG:
+        eidos_ui_set_intent(EIDOS_UI_INTENT_MENU_BUTTON, menu_id[which], 240);
+        eidos_ui_press(BW_KEY_X, 10);
+        break;
+    case QB_MAP:
+        eidos_ui_set_intent(EIDOS_UI_INTENT_MENU_BUTTON, 3 | ((4 + 1) << 8), 240);
+        eidos_ui_press(BW_KEY_X, 10);
+        break;
+    case QB_MENU:
+        eidos_ui_press(BW_KEY_X, 10);
+        break;
+    default:
+        break;
+    }
+}
+
+static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    g_qb_shown = 0;
+    g_qb_idle = 0;
+    field_run_main(c, view, in);
+    if (g_qb_shown) {
+        quick_bar(c, in, g_qb_idle);
+    }
 }
 
 static void field_reset(void)
@@ -3218,7 +3389,7 @@ static void lower_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     /* the field as everywhere else: the world, the top bar, the stick, the
      * game's text; then the lower screen's own card over it */
     g_card.w = 0;
-    field_run(c, view, in);
+    field_run_main(c, view, in);       /* (no quick bar: these keep the game's screen below) */
     if (view->mode != EIDOS_VIEW_WORLD || !field_now(&f) || f.main_state != 1) {
         return;
     }

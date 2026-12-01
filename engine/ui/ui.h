@@ -441,6 +441,11 @@ u32  eidos_ui_keys_pressed(void);
  * clears it.
  */
 #define EIDOS_UI_INTENT_PARTY_PICK 1   /* arg: the party slot */
+/* The X menu presses one of its buttons once it can (the field's quick bar
+ * on a second display): arg the button's id (1 POKEMON, 2 POKEDEX, 3 BAG),
+ * plus (pocket + 1) << 8 for a Bag that is then to show that pocket. */
+#define EIDOS_UI_INTENT_MENU_BUTTON 2
+#define EIDOS_UI_INTENT_BAG_POCKET 3   /* arg: the pocket (4 the key items) */
 void eidos_ui_set_intent(int kind, int arg, u32 frames);
 int  eidos_ui_take_intent(int kind, int *arg);
 

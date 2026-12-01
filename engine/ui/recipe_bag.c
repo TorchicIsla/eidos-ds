@@ -1158,6 +1158,15 @@ static void run_bag(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             press_key(BW_KEY_RIGHT);
         }
     }
+    /* opened from the field's quick bar for a pocket (its Map: the key
+     * items, where the Town Map is): that pocket's tab, once the list waits */
+    if (browse_input && !v.popup && !v.quantity && task_is(work, ov070_ITEMMENU_TaskBagMain)) {
+        int p;
+
+        if (eidos_ui_take_intent(EIDOS_UI_INTENT_BAG_POCKET, &p) && p >= 0 && p < POCKETS && p != v.pocket) {
+            tap_ds(k_tab_tap[p][0], k_tab_tap[p][1]);
+        }
+    }
     if (browse_input) {
         int st = eidos_ui_hit(rect(0, 0, cw, my)) | eidos_ui_hit(rect(0, my + mh, cw, hints_y - my - mh)) |
                  eidos_ui_hit(rect(0, my, mx, mh)) | eidos_ui_hit(rect(mx + mw, my, cw - mx - mw, mh));
