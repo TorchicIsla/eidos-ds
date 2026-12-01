@@ -3162,7 +3162,7 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
  * (each canvas pixel k by k: no filtering), when it changed. */
 static void lower_upload(EidosPlatform *p, const EidosUiCanvas *lc, SDL_Rect *cover)
 {
-    int k = lc->k > 0 ? lc->k : 1, W = lc->w * k, H = lc->h * k, x, y, i;
+    int k = lc->k > 0 ? lc->k : 1, W = lc->w * k, H = lc->h * k;
 
     cover->x = 0;
     cover->y = 0;
@@ -3189,30 +3189,12 @@ static void lower_upload(EidosPlatform *p, const EidosUiCanvas *lc, SDL_Rect *co
             memcpy(p->lower_last, lc->rgba, n);
         }
     }
-    if (p->lower_px == NULL || p->lower_px_w != W || p->lower_px_h != H) {
-        u8 *px = (u8 *)realloc(p->lower_px, (size_t)W * (size_t)H * 4);
-
-        if (px == NULL) {
-            return;
-        }
-        p->lower_px = px;
-        p->lower_px_w = W;
-        p->lower_px_h = H;
-    }
-    for (y = 0; y < lc->h; y++) {
-        const u32 *src = (const u32 *)(lc->rgba + (size_t)y * (size_t)lc->w * 4);
-        u32 *row = (u32 *)(p->lower_px + (size_t)y * (size_t)k * (size_t)W * 4);
-
-        for (x = 0; x < lc->w; x++) {
-            for (i = 0; i < k; i++) {
-                row[x * k + i] = src[x];
-            }
-        }
-        for (i = 1; i < k; i++) {
-            memcpy(row + (size_t)i * (size_t)W, row, (size_t)W * 4);
-        }
-    }
-    eidos_gpu_upload_panel(p->gl, p->lower_px, W, H);
+    /* the canvas as it is (a quarter of a megabyte at the Thor's k 3, not
+     * nine times that upscaled on the CPU each frame): the panel's shader
+     * scales it to the display's pixels, whole canvas pixels kept sharp */
+    p->lower_px_w = W;
+    p->lower_px_h = H;
+    eidos_gpu_upload_panel(p->gl, lc->rgba, lc->w, lc->h);
     p->lower_gen = lc->generation;
     p->lower_ok = 1;
     p->dual_cover_ok = 0;               /* the card is overwritten */
