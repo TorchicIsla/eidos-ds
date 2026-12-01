@@ -482,6 +482,8 @@ typedef struct FrontSlot {
     u32        play_base;
     int        measured, m_x0, m_y0, m_w, m_h, m_ox, m_oy;
     u32        used;                        /* g_front_clock when it was last asked for */
+    u32        gslot;                       /* its graphics slot in a/0/0/4 (block / RIG_BLOCK) */
+    const u8  *whole;                       /* the mod's whole frame now in the sheet, or NULL */
 } FrontSlot;
 
 static FrontSlot *g_slots;                  /* FRONT_SLOTS of them, from the heap */
@@ -586,6 +588,8 @@ static FrontSlot *rig_use_form(u16 species, u8 form, int shiny)
         return NULL;
     }
     rig_members(species, form, shiny, &block, &pal);
+    sl->gslot = block / RIG_BLOCK;
+    sl->whole = NULL;
     if (g2d_rig_load(&sl->rig, &g_rig_arc, block, RIG_FRONT) != 0) {
         memset(&sl->rig, 0, sizeof sl->rig);
         return NULL;
@@ -640,6 +644,39 @@ static int pic_take(FrontPic *f, const G2dRigPlay *play)
     return 0;
 }
 
+/*
+ * A species a mod gives whole frames (eidos/tables/sprite_frames.txt,
+ * sdk/sprite_scale.c): the battle writes the idle's frame into the
+ * sprite's texture before each draw, and the rig's sheet here is that same
+ * texture (the a/0/0/4 member, linear 4 bits), so the same frame goes into
+ * the sheet and the interface's pictures (the summary, the Pokedex, the
+ * party) play the same idle. 1 when the sheet changed.
+ */
+extern const u8 *bw_sprite_frame(u32 species, int back, u32 tick, int eyes_shut, u32 *size)
+    __attribute__((weak));
+
+static int whole_frame(FrontSlot *sl, u32 t)
+{
+    G2dNcgr *g = &sl->rig.ncgr;
+    const u8 *src;
+    u32 size = 0, i;
+
+    if (bw_sprite_frame == NULL || g->pixels == NULL || g->sentinel_dims ||
+        g->pixel_fmt == G2D_NCGR_FMT_8BPP || g->char_format != 1) {
+        return 0;
+    }
+    src = bw_sprite_frame(sl->gslot, 0, t, 0, &size);
+    if (src == NULL || src == sl->whole || (u64)size * 2u != (u64)g->width * g->height) {
+        return 0;           /* none, the one shown, or not this sheet's size */
+    }
+    for (i = 0; i < size; i++) {
+        g->pixels[2u * i] = (u8)(src[i] & 0x0Fu);
+        g->pixels[2u * i + 1u] = (u8)(src[i] >> 4);
+    }
+    sl->whole = src;
+    return 1;
+}
+
 /* The slot's picture at time t (0: the standing one). */
 static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
 {
@@ -648,6 +685,7 @@ static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
     if (t == 0) {
         f = &sl->rest;
         if (f->px == NULL) {
+            (void)whole_frame(sl, 0);   /* the standing picture: the idle's first frame */
             G2dRigPlay *play = (G2dRigPlay *)malloc(sizeof *play);
 
             if (play != NULL) {
@@ -671,6 +709,7 @@ static const FrontPic *slot_pic(FrontSlot *sl, u32 t)
             g2d_rig_play_tick(&sl->play);
             moved = 1;
         }
+        moved |= whole_frame(sl, t - sl->play_base);
         if (moved || f->px == NULL) {
             (void)pic_take(f, &sl->play);   /* a failure keeps the last frame */
         }
