@@ -899,7 +899,7 @@ static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in
     static float rot = 0.f;
     static int last_n = -1;
     static u32 last_frame;
-    int slot[6], n = 0, i, k, sel = -1, order[6], cnt;
+    int slot[6], n = 0, i, k, sel = -1, order[6], cnt, drew_trainer = 0;
     u32 steps;
     float d[6], tgt, keep;
     EidosUiRect saved;
@@ -958,38 +958,57 @@ static void party_ring(EidosUiCtx *c, const PartyView *v, const EidosUiFrame *in
     }
     ui_push(c, 0, 0, &saved);
     ui_clip(c, x, y, w, h);
-    for (cnt = 0; cnt < n; cnt++) {
-        int idx = order[cnt];
-        float a = ((float)idx - rot) * 6.2831853f / (float)n;
-        /* two: the one behind steps aside, not hidden behind the chosen one */
-        int side = n == 2 ? (int)((1.f - d[idx]) * (float)w * 0.18f) : 0;
-        int cx = x + w / 2 + side + (n > 1 ? (int)(sinf(a) * (float)w * 0.36f) : 0);
-        int foot = y + h - 6 - (n > 1 ? (int)((1.f - d[idx]) * (float)h * 0.30f) : 0);
-        UiPartyMon pm;
-        char nick[40], note[32];
-        const UiImage *im;
-        int kk = 1, iw, ih;
+    for (cnt = 0; cnt <= n; cnt++) {
+        int idx = cnt < n ? order[cnt] : -1;
 
-        party_mon_fill(v, slot[idx], in, idx == sel, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
-        im = pm.front != NULL ? pm.front : pm.icon;
-        if (im == NULL) {
-            continue;
+        /* the trainer (the Trainer Card's picture) stands in the ring's
+         * middle: after the ones behind it, before the ones in front */
+        if (!drew_trainer && (idx < 0 || d[idx] >= 0.5f)) {
+            const UiImage *tr = n > 1 ? ui_player_card_picture() : NULL;
+
+            drew_trainer = 1;
+            if (tr != NULL) {
+                int tfoot = y + h - 6 - (int)((float)h * 0.15f);
+
+                ui_ellipse(c, x + w / 2 - tr->w / 4, tfoot - 4, tr->w / 2, 8, UI_RAW(0x081828u), UI_NONE, 170);
+                ui_image(c, x + (w - tr->w) / 2, tfoot - tr->h, tr, 1);
+            }
         }
-        /* the chosen one at 2x from the moment it is chosen, where 2x fits */
-        k = h - 6 - 2 * im->h >= 0 ? 2 : 1;     /* by the front's foot: no change mid-turn */
-        if (idx == sel) {
-            kk = k;
+        if (idx < 0) {
+            break;
         }
-        iw = im->w * kk;
-        ih = im->h * kk;
-        ui_ellipse(c, cx - iw / 3, foot - 4, iw * 2 / 3, 8, UI_RAW(0x081828u), UI_NONE, 120 + (int)(d[idx] * 100.f));
-        if (idx == sel && pm.front != NULL) {
-            ui_mon_front_form_draw_at(c, (u16)pm.species, (u8)pm.form, pm.shiny, in->frame, cx - iw / 2, foot - ih,
-                                      iw, ih, kk);
-        } else if (idx == sel) {
-            ui_image(c, cx - iw / 2, foot - ih, im, kk);
-        } else {
-            ui_image_gray(c, cx - iw / 2, foot - ih, im, kk, 110 + (int)(d[idx] * 90.f));
+        {
+            float a = ((float)idx - rot) * 6.2831853f / (float)n;
+            /* two: the one behind steps aside, not hidden behind the chosen one */
+            int side = n == 2 ? (int)((1.f - d[idx]) * (float)w * 0.18f) : 0;
+            int cx = x + w / 2 + side + (n > 1 ? (int)(sinf(a) * (float)w * 0.36f) : 0);
+            int foot = y + h - 6 - (n > 1 ? (int)((1.f - d[idx]) * (float)h * 0.30f) : 0);
+            UiPartyMon pm;
+            char nick[40], note[32];
+            const UiImage *im;
+            int kk = 1, iw, ih;
+
+            party_mon_fill(v, slot[idx], in, idx == sel, entry, &pm, nick, (int)sizeof nick, note, (int)sizeof note);
+            im = pm.front != NULL ? pm.front : pm.icon;
+            if (im == NULL) {
+                continue;
+            }
+            /* the chosen one at 2x from the moment it is chosen, where 2x fits */
+            k = h - 6 - 2 * im->h >= 0 ? 2 : 1;     /* by the front's foot: no change mid-turn */
+            if (idx == sel) {
+                kk = k;
+            }
+            iw = im->w * kk;
+            ih = im->h * kk;
+            ui_ellipse(c, cx - iw / 3, foot - 4, iw * 2 / 3, 8, UI_RAW(0x081828u), UI_NONE, 120 + (int)(d[idx] * 100.f));
+            if (idx == sel && pm.front != NULL) {
+                ui_mon_front_form_draw_at(c, (u16)pm.species, (u8)pm.form, pm.shiny, in->frame, cx - iw / 2, foot - ih,
+                                          iw, ih, kk);
+            } else if (idx == sel) {
+                ui_image(c, cx - iw / 2, foot - ih, im, kk);
+            } else {
+                ui_image_gray(c, cx - iw / 2, foot - ih, im, kk, 110 + (int)(d[idx] * 90.f));
+            }
         }
     }
     ui_pop(c, 0, 0, &saved);

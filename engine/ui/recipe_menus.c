@@ -2301,6 +2301,26 @@ static void pic_load(int sex)
     free(pf);
 }
 
+/* The player's own Trainer Card picture (80 x 80, in the avatar's look), or
+ * NULL: for other screens to show the trainer (the party ring's middle). */
+const UiImage *ui_player_card_picture(void)
+{
+    void *gd = game_data();
+    void *me = gd != NULL && GAME_DATA_GetMyStatus != NULL ? GAME_DATA_GetMyStatus(gd) : NULL;
+    int sex = me != NULL && MYSTATUS_GetSex != NULL && MYSTATUS_GetSex(me) == 1;
+
+    if (me == NULL) {
+        return NULL;
+    }
+    if (avatar_card_owner != NULL) {
+        avatar_card_owner(1, NULL);     /* the player's own, as the save screen's */
+    }
+    if (PIC_STALE(sex)) {
+        pic_load(sex);
+    }
+    return g_pic_ok == 1 ? &g_pic_im : NULL;
+}
+
 /* ---- the card ---- */
 
 typedef struct CardState {

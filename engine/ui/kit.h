@@ -212,6 +212,8 @@ const UiImage *ui_overworld(u16 sprite, int dir, int frame);  /* walk frames */
 struct AvatarLook;
 const UiImage *ui_overworld_look(const struct AvatarLook *look, int dir, int frame);
 const UiImage *ui_trainer_front(u16 trainer_class);
+/* The player's own Trainer Card picture (80 x 80), or NULL (recipe_menus.c). */
+const UiImage *ui_player_card_picture(void);
 /* The party's six balls for the next plate drawn (the battle: the plate
  * shows its side's team; kinds as the game's: 0 no Pokemon, 1 ready, 2
  * fainted, 3 a status problem; t frames since they first showed).  NULL:
