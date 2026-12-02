@@ -379,6 +379,28 @@ static int area_here(void)
     return -1;
 }
 
+/* For other screens (the field's quick bar): the Town Map painting (256 x
+ * 168), or NULL; and where the player is on it, 1 or 0.  *castelia is 1
+ * in Castelia City (any of its zones: they share the city's place, that
+ * of zone 30, its streets). */
+const UiImage *ui_town_map_image(void)
+{
+    map_load();
+    return g_map.rgba != NULL ? &g_map : NULL;
+}
+
+int ui_town_map_here(int *x, int *y, int *castelia)
+{
+    int z = my_zone(), cx, cy;
+
+    *castelia = 0;
+    if (z < 0 || !zone_place((u32)z, x, y)) {
+        return 0;
+    }
+    *castelia = zone_place(30u, &cx, &cy) && cx == *x && cy == *y;
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* The panel                                                           */
 /* ------------------------------------------------------------------ */

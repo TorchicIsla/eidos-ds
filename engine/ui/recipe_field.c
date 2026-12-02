@@ -81,6 +81,7 @@ static void title_restart(void *arg)
 /* The game system's global and the accessors the recipes call. */
 extern void *bw_dsref__GameSystemGlobal WEAK;
 extern void *GAME_DATA_GetMyParty(const void *gd) WEAK;
+extern u8 GAME_DATA_GetSeason(const void *gameData) WEAK;
 extern u32   POKEPARTY_GetCount(const void *party) WEAK;
 extern void *POKEPARTY_GetMember(void *party, u32 pos) WEAK;
 extern u32   POKE_TOOL_GetPartyValue(void *pp, u32 paramId, u32 arg) WEAK;
@@ -3192,6 +3193,128 @@ static void field_run_main(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame 
                 in->frame - g_menu_last_frame > 90u;
 }
 
+/* The season now (0 spring .. 3 winter), or 1 when the game cannot say. */
+static int season_now(void)
+{
+    FieldNow f;
+    u8 *gd;
+
+    if (GAME_DATA_GetSeason == NULL || !field_now(&f) || (gd = rdp(f.gs + 0x1C)) == NULL) {
+        return 1;
+    }
+    return GAME_DATA_GetSeason(gd) & 3;
+}
+
+/* Castelia City's skyline and harbour, drawn (the quick bar's backdrop
+ * there): the season colours its sky, towers and sea; autumn and winter
+ * light the windows. */
+static void castelia_skyline(EidosUiCtx *c, int cw, int ch, int season)
+{
+    static const u32 sky_top[4] = { 0x9FD3F0u, 0x4AA8E8u, 0xE88A4Eu, 0x24304Eu };
+    static const u32 sky_low[4] = { 0xE8D6EEu, 0xBDE4F6u, 0xF4C98Au, 0x5A6E92u };
+    static const u32 far[4] = { 0x7E9CBCu, 0x6A8EB4u, 0x8A6A70u, 0x3E4C6Cu };
+    static const u32 near[4] = { 0x4E6E92u, 0x3E5F86u, 0x5A4252u, 0x2A3550u };
+    static const u32 sea[4] = { 0x3C88B8u, 0x1F78B4u, 0x4A6C8Au, 0x28405Eu };
+    static const u32 pier[4] = { 0x3A4250u, 0x323A48u, 0x3A2E38u, 0x1C2232u };
+    /* x, top, width in a 960 x 836 drawing (the mockup's), down to the pier at 712 */
+    static const short fb[10][3] = { { 0, 330, 70 }, { 80, 270, 90 }, { 180, 350, 60 }, { 250, 210, 110 },
+                                     { 372, 300, 70 }, { 452, 160, 96 }, { 560, 320, 80 }, { 650, 240, 120 },
+                                     { 782, 300, 70 }, { 862, 200, 98 } };
+    static const short nb[6][3] = { { 20, 430, 120 }, { 160, 380, 100 }, { 290, 460, 140 },
+                                    { 470, 360, 110 }, { 610, 440, 150 }, { 790, 390, 130 } };
+    int i, y, sea_y = ch * 712 / 836;
+
+#define SX_(v) ((v) * cw / 960)
+#define SY_(v) ((v) * ch / 836)
+    for (y = 0; y < sea_y; y += 4) {               /* the sky, top to bottom */
+        int t = y * 255 / (sea_y > 0 ? sea_y : 1);
+        u32 a = sky_top[season], b = sky_low[season];
+        u32 r = (((a >> 16) & 255) * (255 - t) + ((b >> 16) & 255) * t) / 255;
+        u32 g = (((a >> 8) & 255) * (255 - t) + ((b >> 8) & 255) * t) / 255;
+        u32 bl = ((a & 255) * (255 - t) + (b & 255) * t) / 255;
+
+        ui_fill(c, 0, y, cw, 4, (r << 16) | (g << 8) | bl, 255);
+    }
+    ui_ellipse(c, SX_(706), SY_(96), SX_(108), SX_(108), season == 3 ? 0xE8EEF8u : 0xFFE680u, UI_NONE, 215);
+    for (i = 0; i < 10; i++) {
+        ui_fill(c, SX_(fb[i][0]), SY_(fb[i][1]), SX_(fb[i][2]), sea_y - SY_(fb[i][1]), far[season], 255);
+    }
+    for (i = 0; i < 6; i++) {
+        int x0 = SX_(nb[i][0]), y0 = SY_(nb[i][1]), w0 = SX_(nb[i][2]), wy;
+
+        ui_fill(c, x0, y0, w0, sea_y - y0, near[season], 255);
+        for (wy = y0 + 8; season >= 2 && wy < sea_y - 10; wy += 14) {   /* lit windows */
+            ui_fill(c, x0 + 6 + (wy * 7) % (w0 > 20 ? w0 - 14 : 1), wy, 6, 4, 0xFFE9A0u, season == 3 ? 255 : 200);
+        }
+    }
+    ui_fill(c, 0, sea_y, cw, ch - sea_y, sea[season], 255);
+    ui_fill(c, 0, sea_y - 3, cw, 4, pier[season], 255);
+#undef SX_
+#undef SY_
+}
+
+/* The quick bar's backdrop: where the player is.  In Castelia City its
+ * skyline; elsewhere the game's Town Map painting at 3x, centred on the
+ * player's place (sliding to a new place, eased by the game's frames)
+ * with a pulsing marker there, tinted by the season.  The side of the
+ * tiles is darkened so they stay readable.  0: nothing known (the
+ * theme's own backdrop then). */
+static int area_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int bx0, int by0)
+{
+    static const u32 tint_rgb[4] = { 0xFFD6E8u, 0xFFFFFFu, 0xF09650u, 0x26345Eu };
+    static const int tint_a[4] = { 60, 0, 70, 105 };
+    static float mx, my;
+    static u32 last;
+    const UiImage *map = ui_town_map_image();
+    int px, py, castelia, season = season_now(), k = 3, ox, oy, i, dx, dy;
+    u32 steps = in->frame - last;
+
+    if (map == NULL || !ui_town_map_here(&px, &py, &castelia)) {
+        return 0;
+    }
+    last = in->frame;
+    if (castelia) {
+        castelia_skyline(c, cw, ch, season);
+    } else {
+        /* the place in the painting, eased toward (new screen: at once) */
+        if (steps > 30u) {
+            mx = (float)px;
+            my = (float)py;
+        }
+        for (; steps > 0 && steps <= 30u; steps--) {
+            mx += ((float)px - mx) * 0.12f;
+            my += ((float)py - my) * 0.12f;
+        }
+        ox = cw / 2 - (int)(mx * (float)k);
+        oy = ch / 2 - (int)(my * (float)k);
+        ox = ox > 0 ? 0 : ox < cw - map->w * k ? cw - map->w * k : ox;
+        oy = oy > 0 ? 0 : oy < ch - map->h * k ? ch - map->h * k : oy;
+        ui_fill(c, 0, 0, cw, ch, 0x183048u, 255);   /* past the painting's edge */
+        ui_image(c, ox, oy, map, k);
+        if (tint_a[season] > 0) {
+            ui_fill(c, 0, 0, cw, ch, tint_rgb[season], tint_a[season]);
+        }
+        {
+            int t = (int)(in->frame % 60u), r = 4 + t / 3;
+            int cx = ox + px * k, cy = oy + py * k;
+
+            ui_ellipse(c, cx - r, cy - r, 2 * r, 2 * r, UI_NONE, 0xFF5A3Cu, 230 - t * 3);
+            ui_ellipse(c, cx - 4, cy - 4, 8, 8, 0xFF5A3Cu, 0x5A1818u, 255);
+        }
+    }
+    /* darker towards the tiles (a column at the right, or a band below) */
+    for (i = 0; i < 16; i++) {
+        if (by0 > ch / 2) {
+            dy = by0 - 64 + i * 4;
+            ui_fill(c, 0, dy, cw, i == 15 ? ch - dy : 4, 0x000000u, 8 + i * 7);
+        } else {
+            dx = bx0 - 64 + i * 4;
+            ui_fill(c, dx, 0, i == 15 ? cw - dx : 4, ch, 0x000000u, 8 + i * 7);
+        }
+    }
+    return 1;
+}
+
 /*
  * The quick bar (Dual screen, Harmonia and Plasma): with nothing open on
  * the field, the second display shows the game's own lower screen (the
@@ -3265,9 +3388,11 @@ static void quick_bar(EidosUiCtx *c, const EidosUiFrame *in, int idle)
         eidos_ui_lower_end();               /* no room: the game's screen whole */
         return;
     }
-    ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
-    if (theme->field_menu_backdrop != NULL) {
-        theme->field_menu_backdrop(c, &l);
+    if (!area_backdrop(c, in, cw, ch, bx0, by0)) {
+        ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
+        if (theme->field_menu_backdrop != NULL) {
+            theme->field_menu_backdrop(c, &l);
+        }
     }
 
     /* the game's lower screen, framed as the sheets are, and the stylus */

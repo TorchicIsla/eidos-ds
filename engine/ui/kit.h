@@ -305,6 +305,10 @@ int  ui_hints(EidosUiCtx *c, int y, int w, const char *const *pairs, int n,
  * player is in chosen); run: the panel over the field, 1 when it closes. */
 struct EidosUiFrame;
 int  ui_tracker_available(void);
+/* tracker.c: the Town Map painting (256 x 168) or NULL, and the player's
+ * place on it (1, or 0 when unknown); castelia: in Castelia City. */
+const UiImage *ui_town_map_image(void);
+int  ui_town_map_here(int *x, int *y, int *castelia);
 void ui_tracker_open(void);
 int  ui_tracker_run(EidosUiCtx *c, const struct EidosUiFrame *in, int cw, int ch, int top);
 /* The hint bar's top in canvas pixels, this frame's once drawn, else the
