@@ -109,6 +109,15 @@ void __real_G3D_SYSTEM_DrawObject(void *obj, void *status);
  * a slot.  Every sprite placement, move animation target and reset reads
  * them, so moving a slot here moves all of it.  Even positions are the
  * player's side, odd ones the foe's. */
+
+/* The real map's last battle spot, in words (the Dual debug overlay). */
+static char g_last_spot[96];
+
+const char *bmap_last_spot(void)
+{
+    return g_last_spot;
+}
+
 static const struct {
     uint32_t addr;
     uint32_t count;
@@ -1558,6 +1567,14 @@ static void job_spec(BvJob *j)
     }
     bmap_spots_spec(bmap_spots_get(row), j->px, j->pz, j->facing, &j->spec);
     j->spec.doubles = j->doubles;
+    {
+        /* for the Dual debug overlay (bmap_last_spot): the row this battle
+         * stands on, so a photo names the row to fix */
+        const BmapSpot *r = bmap_spots_get(row);
+
+        snprintf(g_last_spot, sizeof g_last_spot, "spot %s v%d zone %u at %.0f,%.0f f%04x", r != NULL ? r->id : "none",
+                 r != NULL ? r->view : -1, (unsigned)j->zone, (double)j->px, (double)j->pz, (unsigned)j->facing);
+    }
     if (getenv("BMAP_PLACE_LOG") != NULL) {
         const BmapSpot *r = bmap_spots_get(row);
 

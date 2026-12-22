@@ -127,7 +127,7 @@ struct EidosPlatform {
     int dbg_mode;                   /* what the second display showed: 0 DS, 1 card, 2 interface */
     u64 dbg_t0;
     u32 dbg_frames, dbg_fps10;
-    char dbg_text[640];
+    char dbg_text[768];
     int touch_down;                 /* the stylus, bottom-screen pixels      */
     int touch_x, touch_y;
 
@@ -3153,6 +3153,8 @@ int eidos_platform_lower_mouse(EidosPlatform *p, struct EidosUiMouse *m, int *w,
 
 /* engine/g3d/hw3d.c; weak: builds without the 3D module link too */
 extern u32 g3d_hw_store_wipes(void) __attribute__((weak));
+/* sdk/battle_view.c: the real map's last battle spot row, in words */
+extern const char *bmap_last_spot(void) __attribute__((weak));
 
 /* The debug overlay's lines for this frame (NULL: off). */
 static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
@@ -3222,6 +3224,7 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
              "canvas %dx%d k%d  gen %u\n"
              "finger %d,%d %s  stylus %s\n"
              "layout %d  swap %d  dual_ui %s  tex wipes %u\n"
+             "%s\n"
              "ms %.1f a frame, each part (ms):\n%s",
              eidos_ui_scene_name(), (unsigned)(p->dbg_fps10 / 10), (unsigned)(p->dbg_fps10 % 10),
              w2, h2, modes[mode < 0 || mode > 2 ? 0 : mode],
@@ -3229,6 +3232,7 @@ static const char *dual_debug_text(EidosPlatform *p, int mode, int w2, int h2)
              p->lm_x, p->lm_y, p->lm_down ? "down" : "up", p->touch_down ? "down" : "up",
              (int)p->layout, p->swap, eidos_ui_lower_available() ? "on" : "off",
              (unsigned)(g3d_hw_store_wipes != NULL ? g3d_hw_store_wipes() : 0u),
+             bmap_last_spot != NULL && bmap_last_spot()[0] != '\0' ? bmap_last_spot() : "spot -",
              (double)wall, parts);
     return p->dbg_text;
 }
