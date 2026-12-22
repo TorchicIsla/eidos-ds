@@ -2991,6 +2991,52 @@ static void card_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
             card_flip(&ci, in);
         }
     }
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: below, the badge case (Badges opens the game's own
+         * case, the DS's lower screen, to rub the badges with the finger as
+         * the stylus), Flip and Back; the card stays in the window */
+        int W = c->canvas->w, H = c->canvas->h, tw, ty = H - 24 - 56;
+
+        ui_lower_ground(c);
+        if (ci.kind == CK_BADGE && in->screen_rgba[1] != NULL) {
+            int sx = (W - 256) / 2, sy = (ty - 12 - 192) / 2, mx, my;
+            EidosUiRect r;
+
+            sy = sy < 8 ? 8 : sy;
+            ui_fill(c, sx - 2, sy - 2, 260, 196, UI_CARD, 255);
+            ui_blit_screen(c, sx, sy, in->screen_rgba[1], 0, 0, 256, 192, 1, 0);
+            r.x = sx;
+            r.y = sy;
+            r.w = 256;
+            r.h = 192;
+            (void)eidos_ui_hit(r);
+            if (eidos_ui_held() && eidos_ui_mouse_pos(&mx, &my) && mx >= sx && my >= sy && mx < sx + 256 &&
+                my < sy + 192) {
+                eidos_ui_tap(mx - sx, my - sy, 2);
+            }
+        } else {
+            u16 mask = ci.prof != NULL ? (u16)rd16(ci.prof, 0x08) : 0;
+
+            if (g_badge_ok == 1) {
+                card_case_tall(c, 20, 30, W - 40, mask);
+            } else {
+                card_case(c, 20, 30, W - 40, mask);
+            }
+            if (ci.kind == CK_CARD &&
+                ui_lower_tile(c, 20, 30 + CASE_TALL + 12, W - 40, 50, ui_tr("BADGES"), 0) & EIDOS_UI_CLICK &&
+                !tapq_busy()) {
+                tap(CARD_TAP_BADGES_X, CARD_TAP_Y);
+            }
+        }
+        tw = (W - 40 - 12) / 2;
+        if (ui_lower_tile(c, 20, ty, tw, 56, ui_tr("FLIP"), 0) & EIDOS_UI_CLICK) {
+            card_flip(&ci, in);
+        }
+        if (ui_lower_tile(c, 20 + tw + 12, ty, tw, 56, ui_tr("BACK"), 0) & EIDOS_UI_CLICK) {
+            card_back(&ci);
+        }
+        eidos_ui_lower_end();
+    }
     if (debug_on() && (in->frame % 120u) == 0) {
         fprintf(stderr, "ui: card kind %d back %d stable %d pic %d sil %d\n", ci.kind, ci.back,
                 ci.stable, g_pic_ok, g_sil_n);
