@@ -431,6 +431,12 @@ void ui_dex_row(EidosUiCtx *c, int x, int y, int w, int number, const char *name
                 int state, int selected);
 void ui_info_row(EidosUiCtx *c, int x, int y, int w, const char *label, const char *value);
 
+/* The second display (Dual screen), between eidos_ui_lower_begin and _end:
+ * the theme's ground for it ("menu-lower"), and a big tile with its label
+ * centred, lit when `lit` or under the finger; returns its hit state. */
+void ui_lower_ground(EidosUiCtx *c);
+int  ui_lower_tile(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit);
+
 #ifdef __cplusplus
 }
 #endif

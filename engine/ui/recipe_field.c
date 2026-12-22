@@ -4326,6 +4326,21 @@ static void whiteout_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
         }
         ui_hints(c, c->canvas->h - ui_bar_h(c), c->canvas->w, hints, 1, keys);
     }
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: the second display black, as the DS has it; a tap
+         * anywhere on it is Next */
+        EidosUiRect all;
+
+        all.x = 0;
+        all.y = 0;
+        all.w = c->canvas->w;
+        all.h = c->canvas->h;
+        ui_fill(c, 0, 0, all.w, all.h, 0x000000u, 255);
+        if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+        eidos_ui_lower_end();
+    }
 }
 
 static const EidosUiRecipe recipe_whiteout = {

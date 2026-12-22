@@ -2291,3 +2291,50 @@ void ui_def_info_row(EidosUiCtx *c, int x, int y, int w, const char *label, cons
     ui_text(c, x + w - 6 - ui_text_w(value, UI_FONT_LARGE), y + ty, value, UI_WHITE,
             UI_EDGE, UI_FONT_LARGE, 1);
 }
+
+/* ------------------------------------------------------------------ */
+/* The second display's parts (Dual screen)                            */
+/* ------------------------------------------------------------------ */
+
+void ui_lower_ground(EidosUiCtx *c)
+{
+    int W = c->canvas->w, H = c->canvas->h;
+    EidosUiRect gr;
+    const UiThemeOps *th = ui_theme_active();
+
+    gr.x = 0;
+    gr.y = 0;
+    gr.w = W;
+    gr.h = H;
+    if (th->app_frame == NULL || !th->app_frame(c, "menu-lower", &gr)) {
+        ui_fill(c, 0, 0, W, H, 0x141418u, 255);
+    }
+}
+
+int ui_lower_tile(EidosUiCtx *c, int x, int y, int w, int h, const char *label, int lit)
+{
+    EidosUiRect r;
+    int st, rr, dy;
+    u32 col;
+
+    r.x = x;
+    r.y = y;
+    r.w = w;
+    r.h = h;
+    st = eidos_ui_hit(r);
+    lit = lit || (st & EIDOS_UI_HOVER);
+    dy = lit ? 1 : 0;
+    col = lit ? 0x008BACu : UI_EDGE2;
+    ui_panel(c, x, y - dy, w, h, UI_CUT_TL | UI_CUT_BR, 5, lit ? 0x05343Eu : UI_BODY, lit ? 0x008BACu : UI_EDGE,
+             242);
+    for (rr = 3; rr < h - 3; rr++) {
+        int left = 3 + (rr < 7 ? 7 - rr : 0);
+
+        if (left < 6) {
+            ui_fill(c, x + left, y - dy + rr, 6 - left, 1, col, 255);
+        }
+    }
+    ui_text(c, x + (w - ui_text_w(label, UI_FONT_LARGE)) / 2, y - dy + ui_text_y(h, UI_FONT_LARGE), label, UI_WHITE,
+            0x313131u, UI_FONT_LARGE, 1);
+    return st;
+}
