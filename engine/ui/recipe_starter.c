@@ -519,6 +519,27 @@ static void starter_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in
     if (w == NULL) {
         return;
     }
+    if (eidos_ui_lower_available()) {
+        /* Dual screen: the scene split as the DS splits it.  The window is
+         * the stage (the upper screen: the three Pokemon, the one picked
+         * spotlit with its caption, the game's own 2D); the second display
+         * is the DS's lower screen as it is (the case, the balls, the
+         * close-up's YES and NO), the finger its stylus (ui.c
+         * eidos_ui_lower_shown leaves it to the game). */
+        static const char *const ph[] = { "A", "Choose", "B", "Back" };
+        static const u32 pk[] = { BW_KEY_A, BW_KEY_B };
+
+        view->world_screen = (bw_io_read16(0x04000304u) & 0x8000u) != 0 ? 1 : 0;
+        view->hide_2d = 0;
+        sub = (int)rd32(w, PW_SUBSTATE);
+        sel = (int)rd32(w, PW_SELECTED);
+        if (outer == 9 && sub == 8 && g_last_sub != 8 && sel >= 0 && sel <= 2) {
+            eidos_ui_cry((u32)species_of(sel));
+        }
+        g_last_sub = outer == 9 ? sub : -1;
+        ui_hints(c, ch - ui_bar_h(c), cw, ph, 2, pk);
+        return;
+    }
     sub = (int)rd32(w, PW_SUBSTATE);
     sel = (int)rd32(w, PW_SELECTED);
     if (debug_on() && (in->frame % 30u) == 0) {

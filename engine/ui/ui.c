@@ -216,6 +216,8 @@ int eidos_ui_lower_shown(void)
     static const char *const own_lower[] = {
         "fallback", "field", "boot", "title", "demo3d", "ending",
         "evolution", "egg_hatch", "whiteout", "battle_plain",
+        "starter",      /* the case, the balls and YES / NO: the DS's own,
+                           touched as on the DS (recipe_starter.c) */
     };
     u32 i;
 
