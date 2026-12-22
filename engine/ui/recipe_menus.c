@@ -6269,6 +6269,39 @@ static void egg_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         eidos_ui_press(BW_KEY_B, 2);
     }
     ui_hints(c, ch - ui_bar_h(c), cw, hints, 1, keys);
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: below, the nickname question's YES and NO, big, as
+         * after a catch; otherwise the whole display is Next */
+        int W = c->canvas->w, H = c->canvas->h;
+
+        ui_lower_ground(c);
+        if (menu != NULL && bh > 0 && rd32(w, 0x20) == 1) {
+            int cur = menu[0x2D] & 1, th3 = 60;
+
+            for (i = 0; i < 2; i++) {
+                const char *lab = ui_game_text(2, 69, 30u + (u32)i);
+                int ty = H / 2 - th3 - 8 + i * (th3 + 16);
+
+                if (ui_lower_tile(c, 30, ty, W - 60, th3, lab[0] != '\0' ? lab : (i == 0 ? ui_tr("YES") : ui_tr("NO")),
+                                  eidos_ui_keys_lit() && i == cur) & EIDOS_UI_CLICK) {
+                    if (i == cur) {
+                        eidos_ui_press(BW_KEY_A, 2);
+                    } else {
+                        eidos_ui_press(i == 0 ? BW_KEY_UP : BW_KEY_DOWN, 2);
+                        pend_press(BW_KEY_A, 6);
+                    }
+                }
+            }
+        } else {
+            EidosUiRect a2 = { 0, 0, W, H };
+
+            if (eidos_ui_hit(a2) & EIDOS_UI_CLICK) {
+                eidos_ui_press(BW_KEY_A, 2);
+            }
+            (void)ui_lower_tile(c, 30, H / 2 - 30, W - 60, 60, ui_tr("NEXT"), 0);
+        }
+        eidos_ui_lower_end();
+    }
 }
 
 static void egg_reset(void)
@@ -6385,6 +6418,26 @@ static void trade_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         eidos_ui_press(BW_KEY_A, 2);
     }
     ui_hints(c, ch - ui_bar_h(c), cw, hints, 1, keys);
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: below, the two Pokemon traded (yours, the arrow,
+         * theirs) and a big Next */
+        int W = c->canvas->w, H = c->canvas->h, cwid = (W - 60 - 30) / 2, cy = H / 2 - 70;
+
+        ui_lower_ground(c);
+        for (i = 0; i < 2; i++) {
+            int cx = 30 + i * (cwid + 30);
+
+            ui_panel(c, cx, cy, cwid, 64, UI_CUT_TL | UI_CUT_BR, 7, IN_MBODY, IN_MEDGE, 240);
+            trade_mon(c, rdp(ew, i == 0 ? 0x4C : 0x48), cx + 10, cy + 16, in->frame);
+        }
+        for (i = 0; i < 7; i++) {
+            ui_fill(c, W / 2 - 6 + i, cy + 32 - (6 - i), 1, 2 * (6 - i) + 1, IN_HL, 255);
+        }
+        if (ui_lower_tile(c, 30, H - 30 - 60, W - 60, 60, ui_tr("NEXT"), 0) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+        eidos_ui_lower_end();
+    }
 }
 
 static void trade_reset(void)
