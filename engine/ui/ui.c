@@ -28,6 +28,7 @@
 #include <time.h>
 
 #include "ui.h"
+#include "prof.h"
 #include "kit.h"
 #include "popup.h"
 
@@ -4394,6 +4395,9 @@ static void lower_frame_start(const EidosUiFrame *in)
     p->mouse_live = 0;
 }
 
+/* the profiler's ui_low: when this visit to the second display began */
+static unsigned long long g_t_lower;
+
 int eidos_ui_lower_begin(void)
 {
     if (g_on_lower) {
@@ -4439,6 +4443,7 @@ int eidos_ui_lower_begin(void)
     }
     ptr_load(&g_lptr);
     g_on_lower = 1;
+    g_t_lower = eidos_prof_begin();
     return 1;
 }
 
@@ -4447,6 +4452,10 @@ void eidos_ui_lower_end(void)
     if (!g_on_lower) {
         return;
     }
+    if (eidos_prof_on && g_t_lower != 0) {
+        eidos_prof_end(EIDOS_PROF_UILOW, g_t_lower);   /* (adds up over the frame's visits) */
+    }
+    g_t_lower = 0;
     g_lptr.ctx.ox = g_lptr.ctx.oy = 0;
     ptr_save(&g_lptr);
     g_lptr.ctx.ox = g_lptr.ctx.oy = 0;
@@ -4575,6 +4584,9 @@ static void lower_frame_end(void)
     }
     g_lower_shown = g_lower_now;
 }
+
+/* the profiler's ui_end: when the scene was done (0: no scene ran) */
+static unsigned long long g_t_end;
 
 void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
                     const EidosUiCanvas **canvas)
@@ -4831,7 +4843,15 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
             fprintf(stderr, "eidos: ui trace %u run %s\n", (unsigned)in->frame, r->name);
             fflush(stderr);
         }
-        r->run(&g_ctx, view, &f);
+        {
+            unsigned long long t_run = eidos_prof_begin();
+
+            r->run(&g_ctx, view, &f);
+            if (eidos_prof_on) {
+                eidos_prof_end(EIDOS_PROF_UIRUN, t_run);
+            }
+        }
+        g_t_end = eidos_prof_begin();
         try_overlay(&g_ctx);
         save_failing_notice(&g_ctx);
         speed_badge(&g_ctx, r->name);
@@ -4971,5 +4991,9 @@ void eidos_ui_frame(const EidosUiFrame *in, EidosUiView *view,
     fade_apply(&g_canvas);
     keep_prev(&g_canvas);
     lower_frame_end();
+    if (eidos_prof_on && g_t_end != 0) {
+        eidos_prof_end(EIDOS_PROF_UIEND, g_t_end);
+    }
+    g_t_end = 0;
     *canvas = &g_canvas;
 }

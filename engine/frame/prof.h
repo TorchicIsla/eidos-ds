@@ -34,6 +34,11 @@ enum {
     EIDOS_PROF_GAME,      /* the game's own threads, between two frames */
     EIDOS_PROF_DUAL,      /* the second display's picture: draw, read back,
                              copy out (inside present)                     */
+    EIDOS_PROF_UIRUN,     /* the interface's scene (its recipe), inside ui */
+    EIDOS_PROF_UILOW,     /* the second display's canvas being drawn, inside
+                             ui_run (eidos_ui_lower_begin to _end)         */
+    EIDOS_PROF_UIEND,     /* the interface's frame after the scene: badges,
+                             pop-ups, fades, the picture kept, inside ui   */
     EIDOS_PROF_COUNT
 };
 
