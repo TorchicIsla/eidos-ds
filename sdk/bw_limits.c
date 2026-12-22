@@ -250,6 +250,7 @@ static void read_manifest_limits(const char *root)
             if (parse_u32(vs, e, &v) != 0) {
                 fprintf(stderr, "eidos: mod %s: bad value for %s, ignored\n",
                         root, k_limits[id].key);
+                continue;           /* (v holds nothing of this line) */
             } else if (v > k_limits[id].ceiling) {
                 fprintf(stderr, "eidos: mod %s: %s = %u is past the ceiling %u, "
                         "the ceiling is used\n", root, k_limits[id].key,
