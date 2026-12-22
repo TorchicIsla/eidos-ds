@@ -6198,8 +6198,20 @@ static void ending_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_fill(c, 0, 0, cw, ch, 0x000000u, 255);
         if (num < den / 2) num = den / 2;
         sh = 192 * num / den;
-        ending_screen(c, in->screen_rgba[0], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 1);
-        ending_screen(c, in->screen_rgba[1], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2 + sh, num, den, 1);
+        if (eidos_ui_lower_available()) {
+            /* Dual screen: the roll's pictures (the upper screen) fill the
+             * window; its names stay on the second display, the DS's own
+             * lower screen (ui.c eidos_ui_lower_shown), as on the DS */
+            num = ch * 256 / 192;
+            if (256 * num / den > cw) {
+                num = cw * den / 256;
+            }
+            sh = 192 * num / den;
+            ending_screen(c, in->screen_rgba[0], (cw - 256 * num / den) / 2, (ch - sh) / 2, num, den, 1);
+        } else {
+            ending_screen(c, in->screen_rgba[0], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2, num, den, 1);
+            ending_screen(c, in->screen_rgba[1], (cw - 256 * num / den) / 2, (ch - 2 * sh) / 2 + sh, num, den, 1);
+        }
     }
     all.x = 0; all.y = 0; all.w = cw; all.h = ch;
     if (eidos_ui_hit(all) & EIDOS_UI_CLICK) {
