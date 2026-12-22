@@ -969,6 +969,48 @@ static void mg_lists(EidosUiCtx *c, const EidosUiFrame *in, void *work, int kind
         mg_walk_list(kind, index, count);
     }
     mg_message(c, in, work, tb != NULL ? rdp(tb, 0x10) : NULL, rdp(work, W_SAVEMENU), mx, mw, my + mh);
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: below, the list as big rows (the window keeps the
+         * Wonder Card or the topic's help); infrared greyed out */
+        static const u32 menu_ids[4] = { 80, 81, 131, 82 };
+        static const u32 info_ids[4] = { 127, 128, 129, 130 };
+        int W = c->canvas->w, H = c->canvas->h, n = 0, rh, gap = 12;
+        u32 ids[4];
+
+        ui_lower_ground(c);
+        if (kind == DLG_MENU || kind == DLG_INFO) {
+            for (n = 0; n < 4 && n < count; n++) {
+                ids[n] = kind == DLG_MENU ? menu_ids[n] : info_ids[n];
+            }
+        } else if (kind == DLG_RECEIVE) {
+            for (n = 0; n < 4 && n < count; n++) {
+                ids[n] = 87u + (u32)n;
+            }
+        }
+        if (n > 0) {
+            rh = (H - 40 - (n - 1) * gap) / n;
+            rh = rh > 64 ? 64 : rh;
+            for (i = 0; i < n; i++) {
+                int ty = (H - (n * rh + (n - 1) * gap)) / 2 + i * (rh + gap);
+                int dim = kind == DLG_RECEIVE && i == RECEIVE_IR;
+
+                st = ui_lower_tile(c, 30, ty, W - 60, rh, mg_text(ids[i]), i == index && eidos_ui_keys_lit());
+                if (dim) {
+                    ui_fill(c, 30, ty - 1, W - 60, rh + 1, 0x000000u, 150);
+                }
+                if ((st & EIDOS_UI_CLICK) && !dim) {
+                    g_target = i;
+                    g_target_kind = kind;
+                    g_wait = 0;
+                }
+            }
+        } else if (kind == DLG_GIFT) {
+            if (ui_lower_tile(c, 30, H / 2 - 32, W - 60, 64, ui_tr("RECEIVE"), 0) & EIDOS_UI_CLICK) {
+                eidos_ui_press(BW_KEY_A, 2);
+            }
+        }
+        eidos_ui_lower_end();
+    }
 }
 
 /* More than one gift up today (sdk/mod_net.c, bw_mod_net_gift_*): the
