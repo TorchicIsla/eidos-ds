@@ -3259,22 +3259,116 @@ static void castelia_skyline(EidosUiCtx *c, int cw, int ch, int season)
  * with a pulsing marker there, tinted by the season.  The side of the
  * tiles is darkened so they stay readable.  0: nothing known (the
  * theme's own backdrop then). */
-static int area_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int bx0, int by0)
+/* How dark the side of the tiles is at (x, y): 16 steps of 4 pixels up
+ * to the tiles (a column at the right, or a band below), 0 before them. */
+static int tiles_shade(int x, int y, int ch, int bx0, int by0)
+{
+    int d = by0 > ch / 2 ? y - (by0 - 64) : x - (bx0 - 64), i;
+
+    if (d < 0) {
+        return 0;
+    }
+    i = d / 4 > 15 ? 15 : d / 4;
+    return 8 + i * 7;
+}
+
+/* The map's part of the backdrop, made once for a place, a season and a
+ * size (the painting at 3x, its tint and the shade by the tiles, all in
+ * one picture), so a frame only copies it.  It is made again only while
+ * the map slides to a new place. */
+static u8 *g_bd_px;
+static UiImage g_bd_im;
+static int g_bd_key[8];
+static const u8 *g_bd_src;              /* the painting it was made from */
+
+static const UiImage *backdrop_map(const UiImage *map, int ox, int oy, int k, int season, int cw, int ch, int bx0,
+                                   int by0)
 {
     static const u32 tint_rgb[4] = { 0xFFD6E8u, 0xFFFFFFu, 0xF09650u, 0x26345Eu };
     static const int tint_a[4] = { 60, 0, 70, 105 };
+    int key[8] = { ox, oy, k, season, cw, ch, bx0, by0 }, x, y;
+
+    if (g_bd_px != NULL && g_bd_src == map->rgba && memcmp(key, g_bd_key, sizeof key) == 0) {
+        return &g_bd_im;
+    }
+    if (g_bd_px == NULL || g_bd_im.w != cw || g_bd_im.h != ch) {
+        free(g_bd_px);
+        g_bd_px = (u8 *)malloc((size_t)cw * (size_t)ch * 4u);
+        if (g_bd_px == NULL) {
+            return NULL;
+        }
+    }
+    for (y = 0; y < ch; y++) {
+        for (x = 0; x < cw; x++) {
+            u8 *d = g_bd_px + ((size_t)y * (size_t)cw + (size_t)x) * 4u;
+            int r = 0x18, g = 0x30, bl = 0x48, mxp = (x - ox) / k, myp = (y - oy) / k, a;
+
+            if (x >= ox && y >= oy && mxp < map->w && myp < map->h) {
+                const u8 *s2 = map->rgba + ((size_t)myp * (size_t)map->w + (size_t)mxp) * 4u;
+
+                a = s2[3];
+                r = (r * (255 - a) + s2[0] * a) / 255;
+                g = (g * (255 - a) + s2[1] * a) / 255;
+                bl = (bl * (255 - a) + s2[2] * a) / 255;
+            }
+            a = tint_a[season];
+            if (a > 0) {
+                r = (r * (255 - a) + (int)((tint_rgb[season] >> 16) & 255) * a) / 255;
+                g = (g * (255 - a) + (int)((tint_rgb[season] >> 8) & 255) * a) / 255;
+                bl = (bl * (255 - a) + (int)(tint_rgb[season] & 255) * a) / 255;
+            }
+            a = tiles_shade(x, y, ch, bx0, by0);
+            d[0] = (u8)(r * (255 - a) / 255);
+            d[1] = (u8)(g * (255 - a) / 255);
+            d[2] = (u8)(bl * (255 - a) / 255);
+            d[3] = 255;
+        }
+    }
+    g_bd_im.w = cw;
+    g_bd_im.h = ch;
+    g_bd_im.rgba = g_bd_px;
+    memcpy(g_bd_key, key, sizeof key);
+    g_bd_src = map->rgba;
+    return &g_bd_im;
+}
+
+/* The quick bar's backdrop: where the player is.  In Castelia City its
+ * skyline; elsewhere the game's Town Map painting at 3x, centred on the
+ * player's place (sliding to a new place, eased by the game's frames)
+ * with a pulsing marker there, tinted by the season.  The side of the
+ * tiles is darkened so they stay readable.  Between the map and the
+ * skyline a short fade through black.  The marker's pulse moves every 4th
+ * frame, so the picture (and its upload) changes 15 times a second, not
+ * 60.  0: nothing known (the theme's own backdrop then). */
+static int area_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, int bx0, int by0)
+{
     static float mx, my;
-    static u32 last;
-    const UiImage *map = ui_town_map_image();
+    static u32 last, fade_at;
+    static int was_castelia = -1;
+    const UiImage *map = ui_town_map_image(), *bd;
     int px, py, castelia, season = season_now(), k = 3, ox, oy, i, dx, dy;
-    u32 steps = in->frame - last;
+    u32 steps = in->frame - last, since;
 
     if (map == NULL || !ui_town_map_here(&px, &py, &castelia)) {
         return 0;
     }
     last = in->frame;
+    if (was_castelia >= 0 && castelia != was_castelia && steps <= 30u) {
+        fade_at = in->frame;            /* into or out of Castelia: the fade */
+    }
+    was_castelia = castelia;
     if (castelia) {
         castelia_skyline(c, cw, ch, season);
+        /* darker towards the tiles (a column at the right, or a band below) */
+        for (i = 0; i < 16; i++) {
+            if (by0 > ch / 2) {
+                dy = by0 - 64 + i * 4;
+                ui_fill(c, 0, dy, cw, i == 15 ? ch - dy : 4, 0x000000u, 8 + i * 7);
+            } else {
+                dx = bx0 - 64 + i * 4;
+                ui_fill(c, dx, 0, i == 15 ? cw - dx : 4, ch, 0x000000u, 8 + i * 7);
+            }
+        }
     } else {
         /* the place in the painting, eased toward (new screen: at once) */
         if (steps > 30u) {
@@ -3284,33 +3378,31 @@ static int area_backdrop(EidosUiCtx *c, const EidosUiFrame *in, int cw, int ch, 
         for (; steps > 0 && steps <= 30u; steps--) {
             mx += ((float)px - mx) * 0.12f;
             my += ((float)py - my) * 0.12f;
+            if (fabsf((float)px - mx) < 0.2f && fabsf((float)py - my) < 0.2f) {
+                mx = (float)px;         /* there: the picture stops changing */
+                my = (float)py;
+            }
         }
         ox = cw / 2 - (int)(mx * (float)k);
         oy = ch / 2 - (int)(my * (float)k);
         ox = ox > 0 ? 0 : ox < cw - map->w * k ? cw - map->w * k : ox;
         oy = oy > 0 ? 0 : oy < ch - map->h * k ? ch - map->h * k : oy;
-        ui_fill(c, 0, 0, cw, ch, 0x183048u, 255);   /* past the painting's edge */
-        ui_image(c, ox, oy, map, k);
-        if (tint_a[season] > 0) {
-            ui_fill(c, 0, 0, cw, ch, tint_rgb[season], tint_a[season]);
+        bd = backdrop_map(map, ox, oy, k, season, cw, ch, bx0, by0);
+        if (bd == NULL) {
+            return 0;
         }
+        ui_image(c, 0, 0, bd, 1);
         {
-            int t = (int)(in->frame % 60u), r = 4 + t / 3;
+            int t = (int)((in->frame / 4u) % 15u) * 4, r = 4 + t / 3;
             int cx = ox + px * k, cy = oy + py * k;
 
             ui_ellipse(c, cx - r, cy - r, 2 * r, 2 * r, UI_NONE, 0xFF5A3Cu, 230 - t * 3);
             ui_ellipse(c, cx - 4, cy - 4, 8, 8, 0xFF5A3Cu, 0x5A1818u, 255);
         }
     }
-    /* darker towards the tiles (a column at the right, or a band below) */
-    for (i = 0; i < 16; i++) {
-        if (by0 > ch / 2) {
-            dy = by0 - 64 + i * 4;
-            ui_fill(c, 0, dy, cw, i == 15 ? ch - dy : 4, 0x000000u, 8 + i * 7);
-        } else {
-            dx = bx0 - 64 + i * 4;
-            ui_fill(c, dx, 0, i == 15 ? cw - dx : 4, ch, 0x000000u, 8 + i * 7);
-        }
+    since = in->frame - fade_at;
+    if (fade_at != 0u && since < 20u) {
+        ui_fill(c, 0, 0, cw, ch, 0x000000u, 255 - (int)since * 255 / 20);
     }
     return 1;
 }
