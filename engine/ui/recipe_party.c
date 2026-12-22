@@ -3114,6 +3114,39 @@ static void evolution_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *
         if (state < 27 || state > 30) {
             (void)game_message(c, g_evo_since, (cw - bw) / 2, ch - FOOTER_H - 6 - 40, bw, 40);
         }
+        if (eidos_ui_lower_begin()) {
+            /* Dual screen: below, the move question's YES and NO, big;
+             * else Stop, held as B is (it stops the evolution while it
+             * runs), and Next */
+            int W = c->canvas->w, H = c->canvas->h, i;
+
+            ui_lower_ground(c);
+            if (state == 22) {
+                const void *yn = rdp(sc, SC_YESNO);
+                char label[48];
+
+                for (i = 0; yn != NULL && rds32(yn, YN_STATE) == 2 && i < 2; i++) {
+                    int ty = H / 2 - 60 - 8 + i * (60 + 16);
+
+                    (void)strbuf_text(rdp(sc, i == 0 ? SC_STRBUF_YES : SC_STRBUF_NO), label, (int)sizeof label, 0);
+                    if (ui_lower_tile(c, 30, ty, W - 60, 60, label, eidos_ui_keys_lit() && rds32(yn, YN_CURSOR) == i)
+                        & EIDOS_UI_CLICK) {
+                        eidos_ui_tap(128, i == 0 ? 44 : 140, 3);
+                    }
+                }
+            } else {
+                int tw = (W - 60 - 16) / 2, ty = H / 2 - 40, st;
+
+                st = ui_lower_tile(c, 30, ty, tw, 80, ui_tr("STOP"), 0);
+                if ((st & EIDOS_UI_HOVER) && eidos_ui_held()) {
+                    eidos_ui_press(BW_KEY_B, 2);
+                }
+                if (ui_lower_tile(c, 30 + tw + 16, ty, tw, 80, ui_tr("NEXT"), 0) & EIDOS_UI_CLICK) {
+                    eidos_ui_press(BW_KEY_A, 2);
+                }
+            }
+            eidos_ui_lower_end();
+        }
         if (state == 22) {
             evolution_yesno(c, sc, (cw - bw) / 2, ch - FOOTER_H - 6 - 40, bw);
             draw_hints(c, hints_yn, keys_yn, 2);
