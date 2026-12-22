@@ -118,7 +118,7 @@ static int kb_match(void)
     return eidos_pkb() != NULL;
 }
 
-static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+static void kb_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const tabs[EIDOS_PKB_PAGES] = { "UPPER", "lower", "Symbols", "qwerty" };
     const EidosPkb *k = eidos_pkb();
@@ -265,6 +265,31 @@ static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         ui_hints(c, ch - ui_bar_h(c), cw, pairs, k->secret ? 6 : 5, k->secret ? with_show_keys : plain_keys);
     }
     (void)imax;
+}
+
+/* Dual screen: the keys on the second display (the whole keyboard, as the
+ * game's name entry has it), and in the window what is typed: the
+ * question, the count and the field with its caret. */
+static void kb_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    const EidosPkb *k = eidos_pkb();
+    int cw = c->canvas->w, ch = c->canvas->h, pw, ph, px, py;
+    char cnt[16];
+
+    if (k == NULL || !eidos_ui_run_below(c, view, in, kb_body)) {
+        kb_body(c, view, in);
+        return;
+    }
+    view->blur = 1;
+    pw = cw - 40 > 420 ? 420 : cw - 40;
+    ph = 22 + 8 + 18 + 12;
+    px = (cw - pw) / 2;
+    py = (ch - ui_bar_h(c) - ph) / 2;
+    ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_BODY, UI_EDGE2, 244);
+    snprintf(cnt, sizeof cnt, "%d / %d", k->len, k->max);
+    ui_header(c, px + HEAD_IN, py + HEAD_IN, pw - 2 * HEAD_IN, k->title, k->sub[0] != '\0' ? k->sub : NULL, cnt,
+              UI_CYAN);
+    field(c, px + 8, py + HEAD_IN + 22 + 6, pw - 16, UI_CYAN);
 }
 
 static const EidosUiRecipe recipe_keyboard = { "port keyboard", kb_match, kb_run, NULL, 0 };
