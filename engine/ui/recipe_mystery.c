@@ -1501,7 +1501,19 @@ static void bcomp_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
      * in two); the list in the middle of what is left above it */
     top = (ch - (bh > 0 ? bh + 8 : 0) - lh) / 2;
     top = top < 6 ? 6 : top;
-    if (lh > 0) {
+    if (lh > 0 && eidos_ui_lower_begin()) {
+        /* Dual screen: the list on the second display, wide, with a Back
+         * under it; the message stays in the window */
+        int W = c->canvas->w, H = c->canvas->h;
+
+        ui_lower_ground(c);
+        ui_choice_list_place(30, 24, W - 60, ui_tr("BATTLE COMPETITION"), NULL);
+        (void)ui_choice_list(c, in, rdp(menu, 0x10), rdp(menu, 0x00), 0.0f, 0.0f, 1.0f, UI_CHOICE_SYSTEM);
+        if (ui_lower_tile(c, 30, H - 24 - 50, W - 60, 50, ui_tr("BACK"), 0) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        eidos_ui_lower_end();
+    } else if (lh > 0) {
         ui_choice_list_place(mx, top, mw, ui_tr("BATTLE COMPETITION"), NULL);
         if (!ui_choice_list(c, in, rdp(menu, 0x10), rdp(menu, 0x00), 0.0f, 0.0f, 1.0f, UI_CHOICE_SYSTEM)) {
             lh = 0;
