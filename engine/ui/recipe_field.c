@@ -2115,6 +2115,7 @@ static const UiImage *shortcut_icon(const char *text)
 
 static int g_item_btn_x = -1;   /* the top bar's Item button, as last drawn */
 static int g_item_btn_bh;
+static int g_qb_choices;        /* the field's answers are on the second display this frame */
 static int g_shortcut_open;     /* the shortcut list is up: the bar stays */
 static int g_shortcut_was;      /* it was up last frame */
 static u32 g_shortcut_since;    /* the frame it came up */
@@ -2170,6 +2171,24 @@ static int field_choices(EidosUiCtx *c, const EidosUiFrame *in, const FieldNow *
     }
     /* the list takes the style of the box it answers */
     style = ui_textbox_field_kind(f->fm, win) == UI_TEXTBOX_SYSTEM ? UI_CHOICE_SYSTEM : UI_CHOICE_WHITE;
+    if (eidos_ui_dual_ui && ui_theme_active()->field_menu_button != NULL && eidos_ui_lower_begin()) {
+        /* Dual screen: the answers on the second display, a wide list in
+         * its middle (the question stays above, in the game's box); the
+         * quick bar stands aside this frame (g_qb_choices) */
+        int W = c->canvas->w, H = c->canvas->h, drawn;
+
+        ui_lower_ground(c);
+        ui_choice_list_place(30, H / 5, W - 60, NULL, NULL);
+        drawn = ui_choice_list(c, in, list, win, ox, oy, s, style);
+        eidos_ui_lower_end();
+        if (drawn) {
+            g_qb_choices = 1;
+            if (right_click(in)) {
+                eidos_ui_press(BW_KEY_B, 2);
+            }
+            return 1;
+        }
+    }
     if (!ui_choice_list(c, in, list, win, ox, oy, s, style)) {
         return 0;
     }
@@ -3502,6 +3521,27 @@ static void quick_bar(EidosUiCtx *c, const EidosUiFrame *in, int idle)
         eidos_ui_tap(mx - sx, my - sy, 2);
     }
 
+    /* someone talks (the game's text box is up): the tiles' place is one
+     * big Next, A, so the talk goes on from below */
+    {
+        FieldNow tf;
+
+        if (!idle && field_now(&tf) && ui_textbox_field_active(tf.fm)) {
+            int x0 = cw, y0 = ch, x1 = 0, y1 = 0;
+
+            for (i = 0; i < n; i++) {
+                x0 = l.btn[i].x < x0 ? l.btn[i].x : x0;
+                y0 = l.btn[i].y < y0 ? l.btn[i].y : y0;
+                x1 = l.btn[i].x + l.btn[i].w > x1 ? l.btn[i].x + l.btn[i].w : x1;
+                y1 = l.btn[i].y + l.btn[i].h > y1 ? l.btn[i].y + l.btn[i].h : y1;
+            }
+            if (ui_lower_tile(c, x0, y0, x1 - x0, y1 - y0, ui_tr("NEXT"), 0) & EIDOS_UI_CLICK) {
+                eidos_ui_press(BW_KEY_A, 2);
+            }
+            eidos_ui_lower_end();
+            return;
+        }
+    }
     /* the tiles */
     for (i = 0; i < n; i++) {
         int k = shown[i], st = idle ? eidos_ui_hit(l.btn[i]) : 0;
@@ -3547,8 +3587,9 @@ static void field_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     g_qb_shown = 0;
     g_qb_idle = 0;
+    g_qb_choices = 0;
     field_run_main(c, view, in);
-    if (g_qb_shown) {
+    if (g_qb_shown && !g_qb_choices) {
         quick_bar(c, in, g_qb_idle);
     }
 }
