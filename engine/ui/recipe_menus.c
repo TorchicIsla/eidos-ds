@@ -5245,6 +5245,35 @@ static int tvt_match(void)
     return n == 2 || n == 4;
 }
 
+/* A caller's video feed (`i` of `n`): cut from the game's upper screen (a
+ * half or a quarter of it), every other line dimmed, framed; the one who
+ * speaks has the blue edge and the signal marks. */
+static void tvt_feed(EidosUiCtx *c, const EidosUiFrame *in, int n, int i, int x, int y, int fw, int fh, int lit)
+{
+    int srcx = (i % 2) * 128, srcy = n == 4 ? (i / 2) * 96 : 0, srch = n == 4 ? 96 : 192, dx, dy, k;
+
+    ui_panel(c, x - 3, y - 3, fw + 6, fh + 6, UI_CUT_TL | UI_CUT_BR, 6, IN_MBODY, lit ? IN_HL : IN_MEDGE, 245);
+    if (in->screen_rgba[0] != NULL) {
+        for (dy = 0; dy < fh; dy++) {
+            for (dx = 0; dx < fw; dx++) {
+                const u8 *p = in->screen_rgba[0]
+                              + ((size_t)(srcy + dy * srch / fh) * 256 + (size_t)(srcx + dx * 128 / fw)) * 4;
+                u32 col = (u32)p[0] << 16 | (u32)p[1] << 8 | p[2];
+
+                if ((dy & 1) != 0) {
+                    col = (col >> 1 & 0x7F7F7Fu) + (col >> 2 & 0x3F3F3Fu) + (col >> 3 & 0x1F1F1Fu);
+                }
+                ui_fill(c, x + dx, y + dy, 1, 1, col, 255);
+            }
+        }
+    }
+    if (lit) {
+        for (k = 0; k < 3; k++) {
+            ui_fill(c, x + fw - 14 + k * 4, y + 8 - 2 * k, 3, 3 + 2 * k, IN_HL, 255);
+        }
+    }
+}
+
 static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints[] = { "A", "Next" };
@@ -5273,31 +5302,10 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     gx = cw - 6 - cols * fw - 4;
     gy = 6;
     for (i = 0; i < n; i++) {
-        int x = gx + (i % cols) * (fw + 4), y = gy + (i / cols) * (fh + 4);
-        int srcx = (i % cols) * 128, srcy = n == 4 ? (i / cols) * 96 : 0, srch = n == 4 ? 96 : 192;
-        int lit = i == spk, dx, dy;
+        int x = gx + (i % cols) * (fw + 4), y = gy + (i / cols) * (fh + 4), lit = i == spk;
 
-        ui_panel(c, x - 3, y - 3, fw + 6, fh + 6, UI_CUT_TL | UI_CUT_BR, 6, IN_MBODY, lit ? IN_HL : IN_MEDGE, 245);
-        if (in->screen_rgba[0] != NULL) {
-            for (dy = 0; dy < fh; dy++) {
-                for (dx = 0; dx < fw; dx++) {
-                    const u8 *p = in->screen_rgba[0]
-                                  + ((size_t)(srcy + dy * srch / fh) * 256 + (size_t)(srcx + dx * 128 / fw)) * 4;
-                    u32 col = (u32)p[0] << 16 | (u32)p[1] << 8 | p[2];
-
-                    if ((dy & 1) != 0) {
-                        col = (col >> 1 & 0x7F7F7Fu) + (col >> 2 & 0x3F3F3Fu) + (col >> 3 & 0x1F1F1Fu);
-                    }
-                    ui_fill(c, x + dx, y + dy, 1, 1, col, 255);
-                }
-            }
-        }
+        tvt_feed(c, in, n, i, x, y, fw, fh, lit);
         if (lit) {
-            int k;
-
-            for (k = 0; k < 3; k++) {
-                ui_fill(c, x + fw - 14 + k * 4, y + 8 - 2 * k, 3, 3 + 2 * k, IN_HL, 255);
-            }
             sx = x;
             sy = y + fh / 2;
         }
@@ -5328,6 +5336,23 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         eidos_ui_press(BW_KEY_B, 2);
     }
     ui_hints(c, ch - ui_bar_h(c), cw, hints, 1, keys);
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: below, who is on the call (their feeds, small, the
+         * speaker lit) and a big Next */
+        int W = c->canvas->w, H = c->canvas->h, tw = (W - 60 - (n - 1) * 10) / n, th;
+
+        ui_lower_ground(c);
+        tw = tw > 110 ? 110 : tw;
+        th = n == 4 ? tw * 96 / 128 : tw * 192 / 128;
+        th = th > H - 140 ? H - 140 : th;
+        for (i = 0; i < n; i++) {
+            tvt_feed(c, in, n, i, (W - (n * tw + (n - 1) * 10)) / 2 + i * (tw + 10), 24, tw, th, i == spk);
+        }
+        if (ui_lower_tile(c, 30, H - 30 - 60, W - 60, 60, ui_tr("NEXT"), 0) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_A, 2);
+        }
+        eidos_ui_lower_end();
+    }
 }
 
 static void tvt_reset(void)
