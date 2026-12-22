@@ -1250,7 +1250,7 @@ static void parts_fade(EidosUiCtx *c, int fade, int w, int h, int x0, int y0, in
 /* The recipe                                                          */
 /* ------------------------------------------------------------------ */
 
-static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+static void musical_run_main(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     static const char *const hints_grid[] = { "A", "Wear", "L R", "Body part", "START", "Done" };
     static const char *const hints_off[] = { "A", "Take off", "L R", "Body part", "START", "Done" };
@@ -1832,6 +1832,92 @@ static void musical_reset(void)
     g_pat_ok = 0;
     g_seen_work = NULL;
     g_mode = MODE_GRID;
+}
+
+/*
+ * Dual screen: the dress-up's controls on the second display, big, for
+ * the finger: the arrows (the cursor over the props), Wear (A: on, or off),
+ * the body part (L and R), Done (START); choosing a place, its LEFT and
+ * RIGHT, Wear and Back; the game's question, YES and NO.  Each is the key
+ * the screen takes (eidos_ui_hint_press), so it does what that key does.
+ * The room, the Pokemon and the props stay in the window.
+ */
+static void musical_lower(EidosUiCtx *c)
+{
+    int W, H, i, bw, bh, gx, gy;
+
+    if (dressup_work() == NULL || g_mode == MODE_LEAVE || !eidos_ui_lower_begin()) {
+        return;
+    }
+    W = c->canvas->w;
+    H = c->canvas->h;
+    ui_lower_ground(c);
+    if (g_mode == MODE_ASK) {
+        static const char *const yn[2] = { "YES", "NO" };
+
+        for (i = 0; i < 2; i++) {
+            if (ui_lower_tile(c, 30, H / 2 - 68 + i * 76, W - 60, 60, ui_tr(yn[i]), g_ask_cur == i) & EIDOS_UI_CLICK) {
+                g_ask_cur = i;
+                eidos_ui_hint_press(BW_KEY_A);
+            }
+        }
+        eidos_ui_lower_end();
+        return;
+    }
+    /* the arrows, a cross at the left */
+    bw = 56;
+    bh = 50;
+    gx = 20;
+    gy = (H - 3 * bh - 8) / 2;
+    {
+        static const char *const lab[4] = { "^", "<", ">", "v" };
+        static const u32 key[4] = { BW_KEY_UP, BW_KEY_LEFT, BW_KEY_RIGHT, BW_KEY_DOWN };
+        static const int cx[4] = { 1, 0, 2, 1 }, cy[4] = { 0, 1, 1, 2 };
+
+        for (i = 0; i < 4; i++) {
+            if (g_mode == MODE_PLACE && (i == 0 || i == 3)) {
+                continue;               /* a place: left and right only */
+            }
+            if (ui_lower_tile(c, gx + cx[i] * (bw + 4), gy + cy[i] * (bh + 4), bw, bh, lab[i], 0) & EIDOS_UI_CLICK) {
+                eidos_ui_hint_press(key[i]);
+            }
+        }
+    }
+    /* the buttons, a column at the right */
+    {
+        int rx = gx + 3 * (bw + 4) + 16, rw = W - rx - 20, n = g_mode == MODE_PLACE ? 2 : 4, th = 54, ty;
+        const char *labs[4];
+        u32 keys[4];
+
+        if (g_mode == MODE_PLACE) {
+            labs[0] = ui_tr("WEAR");
+            keys[0] = BW_KEY_A;
+            labs[1] = ui_tr("BACK");
+            keys[1] = BW_KEY_B;
+        } else {
+            labs[0] = ui_tr("WEAR");
+            keys[0] = BW_KEY_A;
+            labs[1] = ui_tr("< PART");
+            keys[1] = BW_KEY_L;
+            labs[2] = ui_tr("PART >");
+            keys[2] = BW_KEY_R;
+            labs[3] = ui_tr("DONE");
+            keys[3] = BW_KEY_START;
+        }
+        ty = (H - (n * th + (n - 1) * 10)) / 2;
+        for (i = 0; i < n; i++) {
+            if (ui_lower_tile(c, rx, ty + i * (th + 10), rw, th, labs[i], 0) & EIDOS_UI_CLICK) {
+                eidos_ui_hint_press(keys[i]);
+            }
+        }
+    }
+    eidos_ui_lower_end();
+}
+
+static void musical_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
+{
+    musical_run_main(c, view, in);
+    musical_lower(c);
 }
 
 static const EidosUiRecipe recipe_musical = {
