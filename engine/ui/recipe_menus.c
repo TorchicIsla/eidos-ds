@@ -933,6 +933,16 @@ static void options_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFram
 static void options_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
 {
     options_run_body(c, view, in);
+    if (eidos_ui_lower_begin()) {
+        /* Dual screen: the options stay in the window; below, a big Back */
+        int W = c->canvas->w, H = c->canvas->h;
+
+        ui_lower_ground(c);
+        if (ui_lower_tile(c, 30, H / 2 - 30, W - 60, 60, ui_tr("BACK"), 0) & EIDOS_UI_CLICK) {
+            eidos_ui_press(BW_KEY_B, 2);
+        }
+        eidos_ui_lower_end();
+    }
 }
 
 static void options_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
@@ -5325,7 +5335,7 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
     static const char *const hints[] = { "A", "Next" };
     static const u32 keys[] = { BW_KEY_A };
     const u8 *w = (const u8 *)app_work(TVT_OVERLAY), *win;
-    int cw = c->canvas->w, ch = c->canvas->h, n, cols, rows, fw, fh, gx, gy, i, spk = -1;
+    int cw = c->canvas->w, ch = c->canvas->h, n, cols, fw, fh, gx, gy, i, spk = -1;
     int sx = 0, sy = 0;
     EidosUiRect all;
 
@@ -5342,7 +5352,6 @@ static void tvt_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in)
         spk = w[0x88];                  /* the one speaking (charaIndex) */
     }
     cols = 2;
-    rows = n == 4 ? 2 : 1;
     fw = cw / 5 < 120 ? cw / 5 : 120;
     fh = n == 4 ? fw * 96 / 128 : fw * 192 / 128;
     gx = cw - 6 - cols * fw - 4;

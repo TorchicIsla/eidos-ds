@@ -508,6 +508,18 @@ static void settings_run(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
             q_clear();
             q_push(BW_KEY_B, 1);
         }
+        if (eidos_ui_lower_begin()) {
+            /* Dual screen: the settings stay in the window (the author's
+             * screen); below, a big Back */
+            int W = c->canvas->w, H = c->canvas->h;
+
+            ui_lower_ground(c);
+            if (ui_lower_tile(c, 30, H / 2 - 30, W - 60, 60, ui_tr("BACK"), 0) & EIDOS_UI_CLICK) {
+                q_clear();
+                q_push(BW_KEY_B, 1);
+            }
+            eidos_ui_lower_end();
+        }
         if (eidos_ui_wheel(panel) != 0 && !g_strip_wheel) {
             int w = eidos_ui_wheel(panel);
 
