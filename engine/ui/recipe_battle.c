@@ -59,6 +59,7 @@
 
 /* The game's own functions, resolved when the game is linked in. */
 struct PokemonParam;
+extern int POKE_TOOL_IsShiny(const void *pp) __attribute__((weak));
 extern u32 POKE_TOOL_GetPartyValue(struct PokemonParam *pp, u32 paramId, u32 arg)
     __attribute__((weak));                                    /* 0x02017E1C */
 extern u32 WAZA_TOOL_GetParam(u32 move, u32 param)
@@ -138,6 +139,7 @@ enum {
     MSG_DESC = 53,          /* item descriptions, one per item id          */
     MSG_ITEM = 54,          /* item names                                  */
     MSG_SPECIES = 70,       /* species names                               */
+    MSG_ABILITY = 182,      /* ability names                               */
     MSG_SUMMARY = 158,      /* the summary's labels (POWER, ACCURACY)      */
     MSG_MOVE_DESC = 202,    /* move descriptions, one per move id          */
     MSG_MOVE = 203          /* move names                                  */
@@ -3901,6 +3903,11 @@ static void bag_run_body(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *i
 /* What the screen on the second display has the window read out: the item
  * the Bag points at, its name and text (set by the body, each frame). */
 static char g_below_name[48], g_below_text[300];
+/* The battle party list's Pokemon pointed at below (its summary record,
+ * set by pl_draw each frame), for the window's details panel; NULL: none. */
+static u8 *g_below_mon;
+
+static void below_mon_panel(EidosUiCtx *c, const UiBattleLayout *l, const u8 *s, u32 frame);
 
 static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in,
                                void (*body)(EidosUiCtx *, EidosUiView *, const EidosUiFrame *))
@@ -3914,6 +3921,7 @@ static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFr
     }
     g_below_name[0] = '\0';
     g_below_text[0] = '\0';
+    g_below_mon = NULL;
     body(c, view, in);
     eidos_ui_lower_end();
     view->mode = EIDOS_VIEW_WORLD;
@@ -3925,6 +3933,9 @@ static int battle_screen_below(EidosUiCtx *c, EidosUiView *view, const EidosUiFr
         shell_layout(c, &b, &sh);
         battle_begin(c, &sh, &l, UI_BATTLE_MESSAGE);
         shell_draw(c, &b, &sh, NULL, 0);
+        if (g_below_mon != NULL) {
+            below_mon_panel(c, &l, g_below_mon, in->frame);
+        }
         if (g_below_name[0] != '\0' && l.msg.w > 40 && l.msg.h > 16) {
             /* the item pointed at below, read in the battle's message box */
             int nx;
@@ -4374,6 +4385,93 @@ static void pl_move(const u8 *s, int i, int new_id, PlMove *m)
     }
 }
 
+/*
+ * The battle party's details panel (Dual screen): the fight stays in the
+ * window, and the Pokemon pointed at below shows at its right: its front
+ * (moving), name, level, types and HP, its Ability and held item, and its
+ * four moves with their types and PP.  `s` is the list's summary record
+ * (B_PlistSlot: PokemonParam, species, HP, level, item, moves).
+ */
+static void below_mon_panel(EidosUiCtx *c, const UiBattleLayout *l, const u8 *s, u32 frame)
+{
+    struct PokemonParam *pp = (struct PokemonParam *)rdp((u8 *)s, 0);
+    int cw = c->canvas->w, ch = c->canvas->h;
+    int pw = cw * 46 / 100, px = cw - pw - 8, py = 8, ph;
+    int species = (int)rd16(s, 4), level = s[0x16] & 0x7F;
+    int hp = (int)rd16(s, 0x10), maxhp = (int)rd16(s, 0x12), item = (int)rd16(s, 0x1A);
+    int form = 0, shiny = 0, ability = 0, t1 = -1, t2 = -1, fs = 64, tx, nx, i, y, mw;
+    char name[40], q[48], lab[48];
+
+    (void)l;
+    if (pw < 180 || ch < 200) {
+        return;                     /* no room beside the fight */
+    }
+    if (POKE_TOOL_GetPartyValue != NULL && gptr_ok((u8 *)pp)) {
+        form = (int)POKE_TOOL_GetPartyValue(pp, 0x6F, 0);
+        ability = (int)POKE_TOOL_GetPartyValue(pp, 0x0A, 0);
+        t1 = kit_type((int)POKE_TOOL_GetPartyValue(pp, 0xAE, 0));
+        t2 = kit_type((int)POKE_TOOL_GetPartyValue(pp, 0xAF, 0));
+        shiny = POKE_TOOL_IsShiny != NULL && POKE_TOOL_IsShiny(pp) != 0;
+    } else {
+        ui_species_types(species, &t1, &t2);
+    }
+    ph = 8 + fs + 8 + 2 * 15 + 6 + 2 * 26 + 6;
+    ph = ph > ch - py - 26 ? ch - py - 26 : ph;
+    ui_panel(c, px, py, pw, ph, UI_CUT_TL | UI_CUT_BR, 6, UI_NAVY, UI_CYAN, 242);
+
+    /* the front, moving, and beside it name, level, types, HP */
+    ui_mon_front_form_draw(c, (u16)species, (u8)form, shiny, frame, px + 8, py + 8, fs, fs);
+    tx = px + 8 + fs + 8;
+    if (!nickname((u8 *)pp, name, sizeof(name))) {
+        species_name(species, name, sizeof(name));
+    }
+    nx = ui_text(c, tx, py + 10, name, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+    ui_gender(c, nx + 3, py + 10, s[0x17] & 7, UI_FONT_LARGE);
+    snprintf(q, sizeof(q), "%s%d", ui_tr("Lv."), level);
+    ui_text(c, px + pw - 10 - ui_text_w(q, UI_FONT_LARGE), py + 10, q, UI_LIGHT, UI_EDGE, UI_FONT_LARGE, 1);
+    if (t1 >= 0) {
+        ui_type_tag(c, tx, py + 30, 46, t1);
+        if (t2 >= 0 && t2 != t1) {
+            ui_type_tag(c, tx + 50, py + 30, 46, t2);
+        }
+    }
+    snprintf(q, sizeof(q), "%d/%d", hp, maxhp);
+    ui_bar(c, tx, py + 52, px + pw - 10 - ui_text_w(q, UI_FONT_SMALL) - 6 - tx, 4, hp, maxhp);
+    ui_text(c, px + pw - 10 - ui_text_w(q, UI_FONT_SMALL), py + 47, q, UI_LIGHT, UI_EDGE, UI_FONT_SMALL, 1);
+
+    /* Ability and item */
+    y = py + 8 + fs + 6;
+    ui_text(c, px + 10, y, ui_tr("Ability"), UI_SKY, UI_EDGE, UI_FONT_SMALL, 1);
+    if (ability <= 0 || !msg_line(MSG_ABILITY, (u32)ability, lab, sizeof(lab))) {
+        snprintf(lab, sizeof(lab), "--");
+    }
+    ui_text(c, px + 70, y - 2, lab, UI_WHITE, UI_EDGE, UI_FONT_LARGE, 1);
+    y += 15;
+    ui_text(c, px + 10, y, ui_tr("Item"), UI_SKY, UI_EDGE, UI_FONT_SMALL, 1);
+    ui_text(c, px + 70, y - 2, item != 0 ? item_name(item, lab, sizeof(lab)) : "--", UI_WHITE, UI_EDGE,
+            UI_FONT_LARGE, 1);
+    y += 15 + 6;
+    ui_fill(c, px + 10, y - 4, pw - 20, 1, UI_CYAN, 160);
+
+    /* the four moves, two by two */
+    mw = (pw - 24) / 2;
+    for (i = 0; i < 4 && y + (i / 2) * 26 + 22 <= py + ph - 4; i++) {
+        PlMove m;
+        char mv[40];
+        int mx = px + 8 + (i % 2) * (mw + 8), my = y + (i / 2) * 26;
+
+        pl_move(s, i, 0, &m);
+        if (m.id == 0) {
+            ui_move_row(c, mx, my, mw, 0, NULL, 0, 0, 0);
+            continue;
+        }
+        if (!msg_line(MSG_MOVE, (u32)m.id, mv, sizeof(mv))) {
+            snprintf(mv, sizeof(mv), ui_trf("MOVE %d"), m.id);
+        }
+        ui_move_row(c, mx, my, mw, m.type, mv, m.pp, m.maxpp, 0);
+    }
+}
+
 static void pl_summary(EidosUiCtx *c, const PlV *v, int ix, int iy, int iw, int ih, u32 sig,
                        const EidosUiFrame *in)
 {
@@ -4668,6 +4766,15 @@ static void pl_draw(EidosUiCtx *c, EidosUiView *view, const EidosUiFrame *in, u8
             if (st & EIDOS_UI_CLICK) {
                 tap_request(row_x[i], row_y[i], sig, in->frame);
             }
+        }
+        {
+            /* the one pointed at (a plate touched, the cursor, or the
+             * one whose menu is open): its details in the window, when
+             * the list is on the second display (battle_screen_below) */
+            int at = menu_open ? v.row : hov >= 0 ? hov : v.cursor;
+            u8 *ps = pl_row(&v, at);
+
+            g_below_mon = ps != NULL && (ps[0x16] >> 7) == 0 ? ps : NULL;
         }
         for (i = 0; i < 6; i++) {
             int px = ix + (i % 2) * (colw + 6);
