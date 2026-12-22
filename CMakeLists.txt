@@ -2015,6 +2015,18 @@ foreach(t test_mod_surface test_mod_event test_mod_state test_mod_declare test_m
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# test_sprite_frames checks a mod's battle sprite sizes and whole-frame
+# idles (sdk/sprite_scale.c: sprite_scale.txt, sprite_frames.txt and its
+# eyes= frame, a later mod winning) against tables and frame files it
+# writes itself and a mod list it answers itself, so it needs neither the
+# game nor the eidos library. POSIX folders, so not under MSVC.
+if(NOT MSVC)
+    add_executable(test_sprite_frames ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sprite_frames.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sdk/sprite_scale.c)
+    target_include_directories(test_sprite_frames PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk)
+    add_test(NAME test_sprite_frames COMMAND test_sprite_frames)
+endif()
+
 # Isolate the restart test's backup-chip double from the real ARM7 chip.
 # Apple ld can pull that archive member to satisfy other weak references.
 target_sources(test_mod_restart PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sdk/mod_restart.c)
